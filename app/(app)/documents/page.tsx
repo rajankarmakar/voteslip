@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Pagination } from "@/components/Pagination";
 import { requireUserOrNotFound } from "@/lib/auth";
 import { listDocuments, listWards } from "@/lib/data/documents";
 import { getSettings } from "@/lib/data/settings";
@@ -6,30 +7,22 @@ import { DOC_STATUS_LABEL, GENDER_LABEL } from "@/lib/labels";
 import { fmtDigits, fmtNumber } from "@/lib/text";
 import { DOC_STATUSES, parseDocumentFilters } from "@/lib/validation/documents";
 import { documentHref } from "@/lib/links";
+import { parsePaging } from "@/lib/pagination";
 import { DeleteButton } from "./DeleteButton";
 
 // Design: design/screens/09-documents.html
 export default async function DocumentsPage({ searchParams }: PageProps<"/documents">) {
   const userId = await requireUserOrNotFound();
-  const f = parseDocumentFilters(await searchParams);
-  const [{ rows, hasMore }, wards, settings] = await Promise.all([
-    listDocuments(userId, f),
+  const sp = await searchParams;
+  const f = parseDocumentFilters(sp);
+  const { size } = parsePaging(sp);
+  const [{ rows, total, page }, wards, settings] = await Promise.all([
+    listDocuments(userId, f, size),
     listWards(userId),
     getSettings(userId),
   ]);
   const n = (v: number) => fmtNumber(v, settings.digits);
   const ward = (w: number) => fmtDigits(String(w).padStart(2, "0"), settings.digits);
-
-  const pageHref = (page: number) => {
-    const p = new URLSearchParams();
-    if (f.q) p.set("q", f.q);
-    if (f.ward) p.set("ward", String(f.ward));
-    if (f.gender) p.set("gender", f.gender);
-    if (f.status) p.set("status", f.status);
-    if (page > 1) p.set("page", String(page));
-    const s = p.toString();
-    return s ? `/documents?${s}` : "/documents";
-  };
 
   return (
     <>
@@ -39,6 +32,8 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
       </div>
 
       <form className="card" method="get" role="search">
+        {/* A new search starts at page 1 but keeps the chosen page size. */}
+        <input type="hidden" name="size" value={size} />
         <div className="row items-end">
           <div className="col">
             <label className="lbl">
@@ -154,20 +149,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
             </table>
           </div>
         )}
-        {(f.page > 1 || hasMore) && (
-          <nav className="mt-3 flex gap-2" aria-label="পাতা">
-            {f.page > 1 && (
-              <Link className="btn o" href={pageHref(f.page - 1)}>
-                আগের পাতা
-              </Link>
-            )}
-            {hasMore && (
-              <Link className="btn o" href={pageHref(f.page + 1)}>
-                পরের পাতা
-              </Link>
-            )}
-          </nav>
-        )}
+        <Pagination total={total} page={page} size={size} digits={settings.digits} label="টি তালিকা" />
       </div>
     </>
   );

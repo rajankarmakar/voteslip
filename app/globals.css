@@ -131,3 +131,11 @@ body {
   .press-total { font-size: 13pt; font-weight: 700; margin-top: 6mm; }
   .press-note { font-size: 9pt; margin-top: 2mm; }
 }
+
+/* ---- Pagination (components/Pagination.tsx) ---- */
+@layer components {
+  .pg { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 8px; background: #fff; color: var(--color-ink); font-size: 14px; text-decoration: none; }
+  .pg:hover { border-color: var(--color-primary); color: var(--color-primary); }
+  .pg.on { background: var(--color-primary); border-color: var(--color-primary); color: #fff; font-weight: 600; }
+  .pg.off { color: var(--color-muted); opacity: 0.6; }
+}

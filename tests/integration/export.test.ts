@@ -75,13 +75,13 @@ describe.skipIf(!ready)("export", () => {
       voterCount: 20,
       filters: { ward: 1, area: null, gender: "all", includeReview: false, candidateId: c, formatId: null },
     });
-    expect((await ex.listExports(A)).map((e) => e.id)).toContain(r.id);
+    expect((await ex.listExports(A)).rows.map((e) => e.id)).toContain(r.id);
   });
 
   test("nobody matches → no export row", async () => {
-    const before = (await ex.listExports(A)).length;
+    const before = (await ex.listExports(A)).total;
     expect(await ex.createExport(A, { ...base, ward: 9 }, noDesign)).toBeNull();
-    expect((await ex.listExports(A)).length).toBe(before);
+    expect((await ex.listExports(A)).total).toBe(before);
   });
 
   test("voters in stable order (ward, area, list, serial) with their list's ward/area; parts by offset", async () => {
@@ -96,7 +96,7 @@ describe.skipIf(!ready)("export", () => {
   test("user B: no options, no voters, can't open A's export (#2)", async () => {
     const r = (await ex.createExport(A, base, noDesign))!;
     expect(await ex.getExport(B, r.id)).toBeUndefined();
-    expect(await ex.listExports(B)).toEqual([]);
+    expect((await ex.listExports(B)).rows).toEqual([]);
     expect(await ex.exportOptions(B)).toEqual([]);
     expect(await ex.countExportVoters(B, { ...base, includeReview: true })).toBe(0);
     expect(await ex.listExportVoters(B, { ...base, includeReview: true }, 0, 100)).toEqual([]);

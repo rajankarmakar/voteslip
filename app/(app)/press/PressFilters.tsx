@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { LAYOUT_SPEC, SLIP_LAYOUTS } from "@/lib/slips/layout";
 import { fmtDigits } from "@/lib/text";
 import type { PressFilters as Filters } from "@/lib/validation/press";
@@ -11,11 +11,15 @@ import { createPressFileAction, type PressFileState } from "./actions";
 export function PressFilters(props: { filters: Filters; wards: number[]; digits: "bn" | "en"; canExport: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
+  const params = useSearchParams();
   const [state, action, pending] = useActionState<PressFileState, FormData>(createPressFileAction, null);
   const f = props.filters;
   const query = (patch: Partial<Record<keyof Filters, string>> = {}) => {
     const cur: Record<string, string> = { ward: f.ward == null ? "" : String(f.ward), layout: f.layout, paper: f.paper, ...patch };
-    return new URLSearchParams(Object.entries(cur).filter(([, v]) => v !== "")).toString();
+    const q = new URLSearchParams(Object.entries(cur).filter(([, v]) => v !== ""));
+    const size = params.get("size"); // keep the summary's page size (page resets)
+    if (size) q.set("size", size);
+    return q.toString();
   };
   const update = (patch: Partial<Record<keyof Filters, string>>) => router.replace(`${pathname}?${query(patch)}`, { scroll: false });
 

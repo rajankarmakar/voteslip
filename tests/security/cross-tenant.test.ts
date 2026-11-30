@@ -115,7 +115,7 @@ describe.skipIf(!ready)("security gate #2: user B with user A's ids", () => {
     // lists and counts are empty for B
     expect(await cd.listCandidates(B)).toEqual([]);
     expect(await fm.listFormats(B)).toEqual([]);
-    expect(await ex.listExports(B)).toEqual([]);
+    expect((await ex.listExports(B)).rows).toEqual([]);
     expect(await ex.exportOptions(B)).toEqual([]);
     const d = await dash.getDashboard(B);
     expect(JSON.stringify(d)).not.toContain(ids.processed);
