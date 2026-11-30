@@ -281,7 +281,8 @@ export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: Pos
       )}
 
       {/* Footer on the dark slanted strip */}
-      <Line x={1101} y={979} text={texts.footer ?? ""} slot="footer" size={20.8} sx={1.34} font="body" weight={700} maxWidth={541} anchor="end" fill="#fff" />
+      {/* Vertically centred in the dark strip (y 955–996). */}
+      <Line x={1101} y={983.5} text={texts.footer ?? ""} slot="footer" size={20.8} sx={1.34} font="body" weight={700} maxWidth={541} anchor="end" fill="#fff" />
     </svg>
   );
 }
