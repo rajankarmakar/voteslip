@@ -23,3 +23,10 @@ export function fmtDate(iso: string | null, digits: "bn" | "en"): string | null 
   const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m ? fmtDigits(`${m[3]}/${m[2]}/${m[1]}`, digits) : null;
 }
+
+const DHAKA_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** A timestamp as a Bangladesh calendar date, e.g. "১২/০১/২০২৭" (UTC would be a day off before 06:00). */
+export function fmtDhakaDate(d: Date, digits: "bn" | "en"): string {
+  return fmtDate(DHAKA_DAY.format(d), digits)!;
+}

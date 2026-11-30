@@ -13,6 +13,9 @@ export type SlipVoter = {
   father: string | null;
   mother: string | null;
   address: string | null;
+  /** The voter's own list ward/area (export spans lists); falls back to the context's. */
+  wardNo?: number | null;
+  areaName?: string | null;
 };
 
 export type SlipCandidate = {
@@ -55,7 +58,9 @@ function Line({ label, value, nowrap }: { label: string; value: string | null | 
 export function Slip({ voter, serial, ctx, compact }: { voter: SlipVoter; serial: number; ctx: SlipContext; compact: boolean }) {
   const { candidate: c, format: f, digits } = ctx;
   const d = (v: string | number | null | undefined) => (v == null || v === "" ? null : fmtDigits(v, digits));
-  const area = [ctx.wardNo != null ? `ওয়ার্ড ${d(String(ctx.wardNo).padStart(2, "0"))}` : null, ctx.areaName]
+  const wardNo = voter.wardNo !== undefined ? voter.wardNo : ctx.wardNo;
+  const areaName = voter.areaName !== undefined ? voter.areaName : ctx.areaName;
+  const area = [wardNo != null ? `ওয়ার্ড ${d(String(wardNo).padStart(2, "0"))}` : null, areaName]
     .filter(Boolean)
     .join(", ");
 
