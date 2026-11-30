@@ -109,7 +109,7 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
   test("#4 voter pointing at another tenant's document → FK error", async () => {
     await expect(
       as(B, (tx) => tx`insert into voters (owner_id, document_id, serial_no, name, voter_no, page_no, bbox)
-        values (${B}, ${docA}, 2, 'x', '1234567890', 1, '{}')`),
+        values (${B}, ${docA}, 2, 'x', '1234567890', 1, '{"x":0,"y":0,"w":1,"h":1}')`),
     ).rejects.toThrow(/foreign key/);
   });
 

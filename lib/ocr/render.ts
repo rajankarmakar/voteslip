@@ -8,16 +8,19 @@ import type { RgbaImage } from "./image";
 export const RENDER_DPI = 200;
 const ASSETS = "/pdfjs";
 
-export async function loadPdf(data: ArrayBuffer): Promise<PDFDocumentProxy> {
+export type LoadedPdf = { doc: PDFDocumentProxy; destroy: () => Promise<void> };
+
+export async function loadPdf(data: ArrayBuffer): Promise<LoadedPdf> {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = `${ASSETS}/pdf.worker.min.mjs`;
-  return pdfjs.getDocument({
+  const task = pdfjs.getDocument({
     data: new Uint8Array(data),
     // spec §7 asked for isEvalSupported:false; pdf.js 6 removed eval entirely (and CSP blocks it anyway).
     standardFontDataUrl: `${ASSETS}/standard_fonts/`,
     cMapUrl: `${ASSETS}/cmaps/`,
     cMapPacked: true,
-  }).promise;
+  });
+  return { doc: await task.promise, destroy: () => task.destroy() };
 }
 
 /** Render one page (1-based) to RGBA pixels at RENDER_DPI. */

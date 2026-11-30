@@ -45,3 +45,5 @@ next-env.d.ts
 
 # self-hosted vendor assets (scripts/copy-assets.ts)
 /public/pdfjs/
+/public/tesseract/
+/.cache/

@@ -6,6 +6,8 @@ import { buildCsp, clerkFrontendApiHost, generateNonce } from "@/lib/security/cs
 // server entry point (spec §7: the proxy is never the only check).
 // API routes are not redirected: each handler checks auth itself and answers 401 JSON.
 const isPublic = createRouteMatcher(["/sign-in(.*)", "/api(.*)"]);
+// Development-only OCR harness (no data access; the page itself 404s in production).
+const isDevTool = createRouteMatcher(["/dev(.*)"]);
 
 const clerkHost = clerkFrontendApiHost(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 const isDev = process.env.NODE_ENV !== "production";
@@ -23,7 +25,7 @@ const storage = storageOrigin();
 
 export default clerkMiddleware(
   async (auth, req) => {
-    if (!isPublic(req)) {
+    if (!isPublic(req) && !(isDev && isDevTool(req))) {
       await auth.protect();
     }
 
@@ -47,7 +49,7 @@ export default clerkMiddleware(
 export const config = {
   matcher: [
     // Everything except Next internals and static files.
-    "/((?!_next/static|_next/image|favicon.ico|pdfjs/|.*\\.(?:css|js|woff2?|png|jpe?g|webp|ico|traineddata|wasm|map)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|pdfjs/|tesseract/|.*\\.(?:css|js|woff2?|png|jpe?g|webp|ico|traineddata|wasm|map)$).*)",
     "/(api|trpc)(.*)",
   ],
 };

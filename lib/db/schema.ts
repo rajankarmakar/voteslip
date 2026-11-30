@@ -68,6 +68,7 @@ export const voterDocuments = pgTable("voter_documents", {
   createdAt: createdAt(),
 });
 
+/** Box position as fractions (0..1) of the rendered page. */
 export type Bbox = { x: number; y: number; w: number; h: number };
 
 export const voters = pgTable("voters", {
@@ -75,8 +76,8 @@ export const voters = pgTable("voters", {
   ownerId: text("owner_id").notNull(),
   documentId: uuid("document_id").notNull(),
   serialNo: integer("serial_no").notNull(),
-  name: text("name").notNull(),
-  voterNo: text("voter_no").notNull(),
+  name: text("name"),
+  voterNo: text("voter_no"),
   father: text("father"),
   mother: text("mother"),
   profession: text("profession"),

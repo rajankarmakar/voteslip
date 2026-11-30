@@ -168,11 +168,10 @@ export function UploadForm({ divisions, digits }: { divisions: GeoOption[]; digi
     return (
       <div className="card flex flex-col gap-3">
         <h2>আপলোড সম্পন্ন</h2>
-        <p className="sub">তালিকাটি সংরক্ষিত হয়েছে। পরের ধাপে ক্রপ ও OCR চালানো হবে।</p>
+        <p className="sub">তালিকাটি সংরক্ষিত হয়েছে। এবার ক্রপ ও OCR চালান।</p>
         <div className="flex gap-3">
-          {/* TODO(PR 8): link to /documents/[id]/process once the OCR screen exists */}
-          <Link className="btn" href="/dashboard">
-            ড্যাশবোর্ডে যান
+          <Link className="btn" href={`/documents/${phase.documentId}/process`}>
+            ক্রপ ও OCR শুরু করুন
           </Link>
           <button className="btn o" type="button" onClick={() => (setFile(null), setPhase({ k: "idle" }))}>
             আরেকটি আপলোড

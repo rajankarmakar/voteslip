@@ -28,7 +28,7 @@ const nextConfig: NextConfig = {
       {
         // Self-hosted pdf.js worker/fonts (public, same for every user). Not content-hashed,
         // so cache for a day rather than forever.
-        source: "/pdfjs/:path*",
+        source: "/:dir(pdfjs|tesseract)/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=86400" }],
       },
     ];
