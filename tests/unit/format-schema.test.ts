@@ -40,9 +40,3 @@ describe("formatSchema", () => {
     expect(formatSchema.parse({ name: "x", callToAction: "<img src=x onerror=alert(1)>" }).callToAction).toBe("<img src=x onerror=alert(1)>");
   });
 });
-
-test("imageColor: black & white by default, 'color' allowed, nothing else", () => {
-  expect(formatSchema.parse({ name: "x" }).imageColor).toBe("bw");
-  expect(formatSchema.parse({ name: "x", imageColor: "color" }).imageColor).toBe("color");
-  expect(formatSchema.safeParse({ name: "x", imageColor: "sepia" }).success).toBe(false);
-});

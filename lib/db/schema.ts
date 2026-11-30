@@ -134,7 +134,6 @@ export const slipFormats = pgTable("slip_formats", {
   badge: text("badge"),
   callToAction: text("call_to_action"),
   footer: text("footer"),
-  imageColor: text("image_color", { enum: ["bw", "color"] }).notNull().default("bw"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: createdAt(),
 });

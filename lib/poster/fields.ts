@@ -34,10 +34,6 @@ export const POSTER_FIELDS = [
 ] as const;
 
 export type PosterField = (typeof POSTER_FIELDS)[number]["key"];
-
-/** Candidate photo + symbol: black & white (the reference poster) or in colour. */
-export const IMAGE_COLORS = ["bw", "color"] as const;
-export type ImageColor = (typeof IMAGE_COLORS)[number];
 export type PosterTexts = Record<PosterField, string | null>;
 
 /** Shown when no candidate is chosen yet (the real name comes from প্রার্থী সেটআপ). */

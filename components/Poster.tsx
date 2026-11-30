@@ -4,7 +4,6 @@
 // No hooks: works in server and client components. All user text is React text (escaped).
 import {
   DEFAULT_CANDIDATE_NAME,
-  type ImageColor,
   leadWords,
   sloganLines,
   splitBracket,
@@ -97,17 +96,14 @@ export type PosterProps = {
   /** Short-lived presigned URLs; null shows a placeholder. */
   photoUrl: string | null;
   symbolUrl: string | null;
-  /** Photo + symbol: black & white like the reference (default) or in colour. */
-  imageColor?: ImageColor;
   /** Unique per poster on a page (SVG ids for mask/clip/filter). */
   uid: string;
   className?: string;
 };
 
-export function Poster({ texts, name, photoUrl, symbolUrl, imageColor = "bw", uid, className }: PosterProps) {
+export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: PosterProps) {
   const id = (s: string) => `p-${uid}-${s}`;
   const url = (s: string) => `url(#${id(s)})`;
-  const imageFilter = imageColor === "bw" ? url("gray") : undefined;
 
   const [candidacyMain, candidacyTail] = splitBracket(texts.candidacy);
   const [ctaBig, ctaRest] = leadWords(texts.callToAction);
@@ -158,7 +154,7 @@ export function Poster({ texts, name, photoUrl, symbolUrl, imageColor = "bw", ui
             width="430"
             height="410"
             preserveAspectRatio="xMidYMin slice"
-            filter={imageFilter}
+            filter={url("gray")}
           />
         ) : (
           <g fill="#a9a9a9">
@@ -234,7 +230,7 @@ export function Poster({ texts, name, photoUrl, symbolUrl, imageColor = "bw", ui
           height="132"
           preserveAspectRatio="xMidYMid meet"
           clipPath={url("ellipse")}
-          filter={imageFilter}
+          filter={url("gray")}
         />
       ) : (
         <text x="338" y="612" textAnchor="middle" fontSize="38" fill="#9a9a9a" style={{ fontFamily: BODY }}>

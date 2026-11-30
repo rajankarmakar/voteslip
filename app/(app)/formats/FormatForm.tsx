@@ -3,10 +3,9 @@
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ImageColorTabs } from "@/components/ImageColorTabs";
 import { Poster } from "@/components/Poster";
 import type { FormatView } from "@/lib/data/formats";
-import { DEFAULT_POSTER_TEXTS, POSTER_FIELDS, type ImageColor, type PosterField, type PosterTexts } from "@/lib/poster/fields";
+import { DEFAULT_POSTER_TEXTS, POSTER_FIELDS, type PosterField, type PosterTexts } from "@/lib/poster/fields";
 import { deleteFormatAction, saveFormatAction, type SaveFormatState } from "./actions";
 
 export type PreviewCandidate = { name: string; photoUrl: string | null; symbolUrl: string | null } | null;
@@ -34,7 +33,6 @@ export function FormatForm({
   );
   const [name, setName] = useState(format?.name ?? "");
   const [isActive, setIsActive] = useState(format?.isActive ?? true);
-  const [imageColor, setImageColor] = useState<ImageColor>(format?.imageColor ?? "bw");
   const [armed, setArmed] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [deleting, startDelete] = useTransition();
@@ -44,7 +42,7 @@ export function FormatForm({
 
   return (
     <div className="row" style={{ alignItems: "flex-start" }}>
-      <form id="format-form" action={action} className="card col flex flex-col gap-3" style={{ flex: 1, minWidth: 320 }}>
+      <form action={action} className="card col flex flex-col gap-3" style={{ flex: 1, minWidth: 320 }}>
         <fieldset className="flex flex-col gap-3" disabled={pending || deleting}>
           <legend className="sr-only">পোস্টারের লেখা</legend>
           {format && <input type="hidden" name="id" value={format.id} />}
@@ -150,22 +148,19 @@ export function FormatForm({
             </Link>
           )}
         </div>
-        {/* Saved with the format (form="format-form"): the slips and the poster print use it too. */}
-        <ImageColorTabs value={imageColor} onChange={setImageColor} form="format-form" />
         <Poster
           texts={texts}
           name={candidate?.name ?? null}
           photoUrl={candidate?.photoUrl ?? null}
           symbolUrl={candidate?.symbolUrl ?? null}
-          imageColor={imageColor}
           uid="preview"
-          className="img-tabs-panel"
+          className="border border-border"
         />
         <p className="sub mt-2 text-[13px]">
           {candidate
             ? `নাম, ছবি ও প্রতীক: ${candidate.name} (প্রার্থী সেটআপ থেকে)। `
             : "প্রার্থী যোগ করলে নমুনা নামের জায়গায় প্রার্থীর নাম, ছবি ও প্রতীক দেখাবে। "}
-          ছবি ও প্রতীকের রং বদলে সংরক্ষণ করলে স্লিপে ও প্রিন্টেও সেই রং ছাপা হবে। স্লিপে ও প্রিন্টে এই পোস্টারই হুবহু ছাপা হবে।
+          স্লিপে ও প্রিন্টে এই পোস্টারই হুবহু ছাপা হবে।
           {!candidate && (
             <>
               {" "}

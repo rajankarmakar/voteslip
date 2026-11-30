@@ -80,7 +80,7 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
     await ocr.saveOcrPage(user, v.saveOcrPageSchema.parse({ documentId: d.id, pageNo: 1, voters }));
     await ocr.finishProcessing(user, { documentId: d.id, pageCount: 1, expectedCount: 2 });
     await candidateWithPhoto(user);
-    await fm.saveFormat(user, { name: "f", line1: null, line2: null, postTitle: null, candidacy: null, slogan: null, symbolLeft: null, symbolRight: null, badge: null, callToAction: null, footer: null, imageColor: "bw" as const, isActive: true });
+    await fm.saveFormat(user, { name: "f", line1: null, line2: null, postTitle: null, candidacy: null, slogan: null, symbolLeft: null, symbolRight: null, badge: null, callToAction: null, footer: null, isActive: true });
     await ex.createExport(user, { ward: null, area: null, gender: "all", layout: "four_per_page", includeReview: false }, { candidateId: null, formatId: null });
     await tenant.withUser(user, (tx) => settings.upsertSettings(tx, user, DEFAULT_SETTINGS));
   }

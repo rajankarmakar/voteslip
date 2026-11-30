@@ -3,11 +3,10 @@ import { and, desc, eq } from "drizzle-orm";
 import { audit } from "@/lib/audit";
 import { slipFormats } from "@/lib/db/schema";
 import { withUser } from "@/lib/db/tenant";
-import type { ImageColor } from "@/lib/poster/fields";
 import type { FormatInput, FormatTextField } from "@/lib/validation/formats";
 
 export type FormatSummary = { id: string; name: string; isActive: boolean };
-export type FormatView = { id: string; name: string; isActive: boolean; imageColor: ImageColor } & Record<FormatTextField, string | null>;
+export type FormatView = { id: string; name: string; isActive: boolean } & Record<FormatTextField, string | null>;
 
 export async function listFormats(userId: string, activeOnly = false): Promise<FormatSummary[]> {
   const where = [eq(slipFormats.ownerId, userId)];
@@ -40,7 +39,6 @@ export async function getFormat(userId: string, id: string): Promise<FormatView 
         badge: slipFormats.badge,
         callToAction: slipFormats.callToAction,
         footer: slipFormats.footer,
-        imageColor: slipFormats.imageColor,
       })
       .from(slipFormats)
       .where(and(eq(slipFormats.id, id), eq(slipFormats.ownerId, userId)))
