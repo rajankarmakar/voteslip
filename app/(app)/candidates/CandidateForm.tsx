@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { CandidateView } from "@/lib/data/candidates";
 import { ImagePick, PICK_ERRORS, UPLOAD_ERRORS, uploadImage } from "@/components/ImagePick";
 import { IMAGE_MAX_SIDE, reencodeImage } from "@/lib/reencode";
-import { deleteCandidateAction, saveCandidateAction } from "./actions";
+import { deleteCandidateAction, removeCandidateImageAction, saveCandidateAction } from "./actions";
 
 type Kind = "photo" | "symbol";
 
@@ -28,6 +28,33 @@ export function CandidateForm({ candidate, saved }: { candidate: CandidateView |
   const [busy, setBusy] = useState(false);
   const [armed, setArmed] = useState(false);
   const [deleting, startDelete] = useTransition();
+  const [removing, setRemoving] = useState<Kind | null>(null);
+  // Removed on the server: hide the old (now deleted) image until the refresh arrives.
+  const [removed, setRemoved] = useState<Record<Kind, boolean>>({ photo: false, symbol: false });
+
+  const savedUrl = (kind: Kind) =>
+    removed[kind] ? null : ((kind === "photo" ? candidate?.photoUrl : candidate?.symbolUrl) ?? null);
+  const hasImage = (kind: Kind) => !!(images[kind] || savedUrl(kind));
+
+  /** "ছবি সরান" / "প্রতীক সরান": drop an unsaved pick and/or delete the saved image. */
+  async function remove(kind: Kind) {
+    setPickError((e) => ({ ...e, [kind]: null }));
+    const pending = images[kind];
+    const onServer = !!candidate && (!!savedUrl(kind) || !!pending?.uploaded);
+    if (onServer) {
+      setRemoving(kind);
+      const r = await removeCandidateImageAction({ candidateId: candidate!.id, kind });
+      setRemoving(null);
+      if (!r.ok) return setStatus({ ok: false, message: "ছবি সরানো যায়নি। আবার চেষ্টা করুন।" });
+    }
+    if (pending) URL.revokeObjectURL(pending.url);
+    setImages((i) => ({ ...i, [kind]: null }));
+    if (onServer) {
+      setRemoved((r) => ({ ...r, [kind]: true }));
+      setStatus({ ok: true, message: kind === "photo" ? "প্রার্থীর ছবি সরানো হয়েছে" : "প্রতীকের ছবি সরানো হয়েছে" });
+      router.refresh();
+    }
+  }
 
   async function pick(kind: Kind, file: File | undefined) {
     setPickError((e) => ({ ...e, [kind]: null }));
@@ -35,6 +62,7 @@ export function CandidateForm({ candidate, saved }: { candidate: CandidateView |
     const r = await reencodeImage(file, IMAGE_MAX_SIDE[kind]);
     if (!r.ok) return setPickError((e) => ({ ...e, [kind]: PICK_ERRORS[r.error] }));
     const url = URL.createObjectURL(r.blob);
+    setRemoved((x) => ({ ...x, [kind]: false })); // a new image replaces the removed one
     setImages((i) => {
       if (i[kind]) URL.revokeObjectURL(i[kind].url);
       return { ...i, [kind]: { blob: r.blob, url, uploaded: false } };
@@ -111,22 +139,35 @@ export function CandidateForm({ candidate, saved }: { candidate: CandidateView |
           <div className="card">
             <h2>ছবি ও প্রতীক</h2>
             <div className="row">
-              <ImagePick
-                label="প্রার্থীর ছবি"
-                currentUrl={candidate?.photoUrl ?? null}
-                previewUrl={images.photo?.url ?? null}
-                error={pickError.photo}
-                disabled={busy}
-                onPick={(f) => pick("photo", f)}
-              />
-              <ImagePick
-                label="প্রতীকের ছবি"
-                currentUrl={candidate?.symbolUrl ?? null}
-                previewUrl={images.symbol?.url ?? null}
-                error={pickError.symbol}
-                disabled={busy}
-                onPick={(f) => pick("symbol", f)}
-              />
+              {(
+                [
+                  ["photo", "প্রার্থীর ছবি", "ছবি সরান"],
+                  ["symbol", "প্রতীকের ছবি", "প্রতীক সরান"],
+                ] as const
+              ).map(([kind, label, removeLabel]) => (
+                <div key={kind} className="flex flex-col items-center gap-2">
+                  <ImagePick
+                    label={label}
+                    currentUrl={removing === kind ? null : savedUrl(kind)}
+                    previewUrl={images[kind]?.url ?? null}
+                    error={pickError[kind]}
+                    disabled={busy || removing !== null}
+                    onPick={(f) => pick(kind, f)}
+                  />
+                  {hasImage(kind) && (
+                    <button
+                      type="button"
+                      className="btn o !min-h-9 !px-3 !py-1 text-[14px]"
+                      style={{ color: "#B42318", borderColor: "#B42318" }}
+                      disabled={busy || removing !== null}
+                      onClick={() => remove(kind)}
+                      aria-label={`${label} সরান`}
+                    >
+                      {removing === kind ? "সরানো হচ্ছে…" : removeLabel}
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
             <p className="sub mt-2 text-[13px]">JPG, PNG বা WebP। আপলোডের আগে ছবি থেকে লোকেশনসহ সব মেটাডেটা মুছে ফেলা হয়।</p>
           </div>

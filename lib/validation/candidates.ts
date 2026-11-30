@@ -40,3 +40,6 @@ export const candidateSchema = z
 export type CandidateInput = z.infer<typeof candidateSchema>;
 
 export const candidateIdSchema = z.uuid();
+
+/** Remove the candidate's photo or symbol. */
+export const removeImageSchema = z.object({ candidateId: z.uuid(), kind: z.enum(["photo", "symbol"]) }).strict();

@@ -101,3 +101,31 @@ export async function deleteCandidate(userId: string, id: string, ip?: string | 
   await Promise.all(keys.map(deleteObject));
   return true;
 }
+
+/**
+ * Remove a candidate's photo or symbol: clear the key, then delete the stored file.
+ * false for unknown ids, other users' ids, or nothing to remove.
+ */
+export async function removeCandidateImage(
+  userId: string,
+  candidateId: string,
+  kind: "photo" | "symbol",
+  ip?: string | null,
+): Promise<boolean> {
+  const column = kind === "photo" ? "photoKey" : "symbolKey";
+  const key = await withUser(userId, async (tx) => {
+    const [row] = await tx
+      .select({ key: candidates[column] })
+      .from(candidates)
+      .where(and(eq(candidates.id, candidateId), eq(candidates.ownerId, userId)))
+      .for("update")
+      .limit(1);
+    if (!row?.key) return null;
+    await tx.update(candidates).set({ [column]: null }).where(and(eq(candidates.id, candidateId), eq(candidates.ownerId, userId)));
+    await audit(tx, userId, `${kind}.remove`, "candidates", candidateId, ip);
+    return row.key;
+  });
+  if (!key) return false;
+  await deleteObject(key);
+  return true;
+}
