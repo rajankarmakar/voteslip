@@ -248,8 +248,9 @@ export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: Pos
 
       {/* "ভাই কে" badge */}
       <circle cx="967" cy="718" r="104" fill="#fff" stroke="#000" strokeWidth="9" />
-      <Line x={971} y={716} text={badgeTop} slot="badge1" size={64} sx={1.3} font="body" weight={500} maxWidth={165} />
-      <Line x={980} y={797} text={badgeBottom} slot="badge2" size={58} sx={1.5} font="body" weight={500} maxWidth={150} />
+      {/* Both words centred on the circle (967, 718); x/y offsets compensate for the glyphs' side bearings. */}
+      <Line x={967.5} y={705} text={badgeTop} slot="badge1" size={64} sx={1.3} font="body" weight={500} maxWidth={165} />
+      <Line x={964.5} y={786} text={badgeBottom} slot="badge2" size={58} sx={1.5} font="body" weight={500} maxWidth={150} />
 
       {/* Call to action: first two words large */}
       {(ctaBig || ctaRest) && (
