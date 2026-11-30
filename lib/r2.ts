@@ -90,6 +90,14 @@ export async function deleteObject(key: string) {
   await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
 }
 
+/** Bulk delete (up to 1000 per request); missing keys are fine. */
+export async function deleteObjects(keys: string[]) {
+  for (let i = 0; i < keys.length; i += 1000) {
+    const batch = keys.slice(i, i + 1000).map((Key) => ({ Key }));
+    if (batch.length) await s3().send(new DeleteObjectsCommand({ Bucket: bucket(), Delete: { Objects: batch, Quiet: true } }));
+  }
+}
+
 /** Delete everything under a prefix, e.g. `u/<owner>/` for "delete all my data". */
 export async function deletePrefix(prefix: string) {
   if (!/^u\/[A-Za-z0-9_]+\//.test(prefix)) throw new Error("refusing to delete outside a user prefix");

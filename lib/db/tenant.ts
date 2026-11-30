@@ -23,3 +23,12 @@ export async function withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): P
 export async function withReadOnly<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   return db.transaction(fn, { accessMode: "read only" });
 }
+
+/**
+ * No tenant set: RLS shows no tenant rows at all. Used ONLY by the purge job to call
+ * the SECURITY DEFINER purge functions (migration 0007), which touch only rows
+ * already due for deletion by policy.
+ */
+export async function withNoTenant<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.transaction(fn);
+}

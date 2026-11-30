@@ -31,3 +31,6 @@ export const DEFAULT_SETTINGS: SettingsInput = {
   ocrLang: "ben",
   retentionDays: 90,
 };
+
+/** Typed confirmation the user must enter before "delete all my data". */
+export const DELETE_ALL_CONFIRM = "সব মুছুন";

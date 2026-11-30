@@ -1,5 +1,6 @@
 import { requireUserOrNotFound } from "@/lib/auth";
 import { getSettings } from "@/lib/data/settings";
+import { DeleteAllData } from "./DeleteAllData";
 import { SettingsForm } from "./SettingsForm";
 
 // Design: design/screens/14-settings.html
@@ -13,6 +14,7 @@ export default async function SettingsPage() {
         <p className="sub">সাধারণ পছন্দ</p>
       </div>
       <SettingsForm initial={settings} />
+      <DeleteAllData />
     </>
   );
 }

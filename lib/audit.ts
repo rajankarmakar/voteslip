@@ -6,9 +6,13 @@ import type { Tx } from "@/lib/db/tenant";
 
 /** Salted hash of the client IP; the raw IP is never stored (spec §7). */
 export async function ipHash(): Promise<string | null> {
+  return ipHashFrom(await headers());
+}
+
+/** Same, from explicit request headers (route handlers that get a Request). */
+export function ipHashFrom(h: Headers): string | null {
   const salt = process.env.IP_HASH_SALT;
   if (!salt) return null;
-  const h = await headers();
   const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "";
   if (!ip) return null;
   return createHmac("sha256", salt).update(ip).digest("hex").slice(0, 32);
