@@ -20,6 +20,11 @@ export const pdfUploadInitSchema = z
     contentType: z.literal("application/pdf"),
     size: z.number().int().positive().max(MAX_PDF_BYTES),
     sha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+    // Display only. Path parts stripped; never used to build a storage key.
+    fileName: z
+      .string()
+      .transform((s) => cleanText(s.split(/[\\/]/).pop() ?? "").slice(0, 200))
+      .optional(),
     year: z.number().int().min(2000).max(2100).nullable().optional(),
     electionType: z.enum(ELECTION_TYPES).nullable().optional(),
     divisionId: optionalId,

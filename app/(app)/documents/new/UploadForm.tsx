@@ -140,6 +140,7 @@ export function UploadForm({ divisions, digits }: { divisions: GeoOption[]; digi
         contentType: "application/pdf",
         size: file.size,
         sha256,
+        fileName: file.name,
         year: num("year"),
         electionType: fd.get("electionType") || null,
         divisionId: num("divisionId"),

@@ -61,6 +61,7 @@ export const voterDocuments = pgTable("voter_documents", {
   r2Key: text("r2_key").notNull(),
   sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
   sha256: text("sha256"),
+  fileName: text("file_name"),
   pageCount: integer("page_count"),
   expectedCount: integer("expected_count"),
   status: docStatus("status").notNull().default("pending"),
