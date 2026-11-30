@@ -31,3 +31,11 @@ export function cleanText(value: string): string {
     .replace(/[ \t]+/g, " ")
     .trim();
 }
+
+const GROUPING = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+
+/** 1840 -> "১,৮৪০" (bn) or "1,840" (en). Lakh grouping like bn-BD; same output on every runtime. */
+export function fmtNumber(value: number, digits: "bn" | "en" = "bn"): string {
+  const s = GROUPING.format(value);
+  return digits === "bn" ? toBnDigits(s) : s;
+}

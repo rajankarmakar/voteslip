@@ -16,3 +16,11 @@ test("cleanText normalizes NFC, strips control chars, trims", () => {
   expect(cleanText("a   b\t\tc")).toBe("a b c");
   expect(cleanText("line1\nline2")).toBe("line1\nline2");
 });
+
+test("fmtNumber groups like bn-BD and converts digits", async () => {
+  const { fmtNumber } = await import("./text");
+  expect(fmtNumber(1840)).toBe("১,৮৪০");
+  expect(fmtNumber(1234567)).toBe("১২,৩৪,৫৬৭");
+  expect(fmtNumber(1234567, "en")).toBe("12,34,567");
+  expect(fmtNumber(0)).toBe("০");
+});
