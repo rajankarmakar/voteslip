@@ -40,6 +40,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
       <div className="card">
         <h2>সাম্প্রতিক আপলোড</h2>
+        <Pagination total={data.documents} page={data.recentPage} size={paging.size} digits={settings.digits} label="টি তালিকা" />
         {data.recent.length === 0 ? (
           <p className="sub">এখনো কোনো তালিকা আপলোড করা হয়নি।</p>
         ) : (
@@ -81,7 +82,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
             </table>
           </div>
         )}
-        <Pagination total={data.documents} page={data.recentPage} size={paging.size} digits={settings.digits} label="টি তালিকা" />
       </div>
 
       <div>

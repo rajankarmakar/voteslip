@@ -7,7 +7,7 @@ import { MAX_PAGE_SIZE, PAGE_SIZES, pageCount, pageWindow } from "@/lib/paginati
 import { fmtNumber, toAsciiDigits } from "@/lib/text";
 
 /**
- * Pagination bar under a table: count, numbered pages (plain links, so they work
+ * Pagination bar above a table: count, numbered pages (plain links, so they work
  * without JS), and a "প্রতি পাতায়" selector with 10/20/50/100/custom.
  * Page and size live in the URL (?page=&size=); other query params are kept.
  */
@@ -60,7 +60,7 @@ export function Pagination({
   if (total === 0) return null;
 
   return (
-    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
       <p className="sub text-[14px]" aria-live="polite">
         মোট {n(total)} {label} · {n(from)}–{n(to)} দেখানো হচ্ছে
       </p>

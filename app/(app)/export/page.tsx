@@ -66,6 +66,7 @@ export default async function ExportPage({ searchParams }: PageProps<"/export">)
       {history.total > 0 && (
         <div className="card">
           <h2>আগের ফাইল</h2>
+          <Pagination total={history.total} page={history.page} size={paging.size} digits={design.digits} label="টি ফাইল" />
           <div className="tbl">
             <table>
               <thead>
@@ -96,7 +97,6 @@ export default async function ExportPage({ searchParams }: PageProps<"/export">)
               </tbody>
             </table>
           </div>
-          <Pagination total={history.total} page={history.page} size={paging.size} digits={design.digits} label="টি ফাইল" />
         </div>
       )}
     </>

@@ -89,6 +89,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
       </form>
 
       <div className="card">
+        <Pagination total={total} page={page} size={size} digits={settings.digits} label="টি তালিকা" />
         {rows.length === 0 ? (
           <div className="flex flex-col items-start gap-3">
             <p className="sub">{f.q || f.ward || f.gender || f.status ? "কোনো তালিকা মেলেনি।" : "এখনো কোনো তালিকা আপলোড করা হয়নি।"}</p>
@@ -149,7 +150,6 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
             </table>
           </div>
         )}
-        <Pagination total={total} page={page} size={size} digits={settings.digits} label="টি তালিকা" />
       </div>
     </>
   );
