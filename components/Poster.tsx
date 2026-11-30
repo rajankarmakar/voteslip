@@ -173,7 +173,7 @@ export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: Pos
       <path d="M612 955 H1125 V996 H362 Z" fill={DARK} />
 
       {/* Top lines */}
-      <Line x={542} y={33} text={texts.line1 ?? ""} slot="line1" size={31} sx={1.42} font="body" weight={600} maxWidth={760} />
+      <Line x={542} y={39} text={texts.line1 ?? ""} slot="line1" size={21.7} sx={1.42} font="body" weight={600} maxWidth={760} />
       <Line x={570} y={106} text={texts.line2 ?? ""} slot="line2" size={54} sx={1.05} font="body" weight={700} maxWidth={1000} />
 
       {/* Post title with its grey drop shadow */}
@@ -243,7 +243,8 @@ export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: Pos
       <Line x={600} y={629} text={rightBottom} slot="symRight2" size={48} sx={1.2} font="body" weight={600} maxWidth={115} />
 
       {/* Candidate name: white on the black band */}
-      <Line x={23} y={779} text={displayName} slot="name" size={108} sx={0.86} font="heavy" weight={800} maxWidth={845} anchor="start" fill="#fff" />
+      {/* Centred in the open part of the band, left of the "ভাই কে" circle (x 0–858); stays centred for any length. */}
+      <Line x={428} y={779} text={displayName} slot="name" size={108} sx={0.86} font="heavy" weight={800} maxWidth={800} fill="#fff" />
 
       {/* "ভাই কে" badge */}
       <circle cx="967" cy="718" r="104" fill="#fff" stroke="#000" strokeWidth="9" />
@@ -279,7 +280,7 @@ export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: Pos
       )}
 
       {/* Footer on the dark slanted strip */}
-      <Line x={1101} y={981} text={texts.footer ?? ""} slot="footer" size={26} sx={1.34} font="body" weight={700} maxWidth={541} anchor="end" fill="#fff" />
+      <Line x={1101} y={979} text={texts.footer ?? ""} slot="footer" size={20.8} sx={1.34} font="body" weight={700} maxWidth={541} anchor="end" fill="#fff" />
     </svg>
   );
 }
