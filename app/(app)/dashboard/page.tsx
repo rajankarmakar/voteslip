@@ -1,15 +1,18 @@
 import Link from "next/link";
+import { Pagination } from "@/components/Pagination";
 import { requireUserOrNotFound } from "@/lib/auth";
 import { getDashboard } from "@/lib/data/dashboard";
 import { getSettings } from "@/lib/data/settings";
 import { DOC_STATUS_LABEL, GENDER_LABEL } from "@/lib/labels";
 import { documentHref } from "@/lib/links";
+import { parsePaging } from "@/lib/pagination";
 import { fmtNumber } from "@/lib/text";
 
 // Design: design/screens/01-dashboard.html
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const userId = await requireUserOrNotFound();
-  const [data, settings] = await Promise.all([getDashboard(userId), getSettings(userId)]);
+  const paging = parsePaging(await searchParams, 10);
+  const [data, settings] = await Promise.all([getDashboard(userId, paging), getSettings(userId)]);
   const n = (v: number) => fmtNumber(v, settings.digits);
 
   const stats = [
@@ -37,6 +40,7 @@ export default async function DashboardPage() {
 
       <div className="card">
         <h2>সাম্প্রতিক আপলোড</h2>
+        <Pagination total={data.documents} page={data.recentPage} size={paging.size} digits={settings.digits} label="টি তালিকা" />
         {data.recent.length === 0 ? (
           <p className="sub">এখনো কোনো তালিকা আপলোড করা হয়নি।</p>
         ) : (

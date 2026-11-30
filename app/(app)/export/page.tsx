@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { Pagination } from "@/components/Pagination";
 import { requireUserOrNotFound } from "@/lib/auth";
 import { getCandidate } from "@/lib/data/candidates";
 import { getSlipDesign } from "@/lib/data/designs";
 import { countExportVoters, exportOptions, listExports } from "@/lib/data/export";
 import { getFormat } from "@/lib/data/formats";
 import { exportLabel } from "@/lib/slips/label";
+import { parsePaging } from "@/lib/pagination";
 import { perPage } from "@/lib/slips/layout";
 import { fmtDhakaDate } from "@/lib/slips/serial";
 import { fmtNumber } from "@/lib/text";
@@ -15,11 +17,13 @@ import { ExportFilters } from "./ExportFilters";
 export default async function ExportPage({ searchParams }: PageProps<"/export">) {
   const userId = await requireUserOrNotFound();
   const design = await getSlipDesign(userId);
-  const f = parseExportFilters(await searchParams, design.layout);
+  const sp = await searchParams;
+  const f = parseExportFilters(sp, design.layout);
+  const paging = parsePaging(sp);
   const [options, total, history, candidate, format] = await Promise.all([
     exportOptions(userId),
     countExportVoters(userId, f),
-    listExports(userId),
+    listExports(userId, paging),
     design.candidateId ? getCandidate(userId, design.candidateId) : undefined,
     design.formatId ? getFormat(userId, design.formatId) : undefined,
   ]);
@@ -59,9 +63,10 @@ export default async function ExportPage({ searchParams }: PageProps<"/export">)
         </>
       )}
 
-      {history.length > 0 && (
+      {history.total > 0 && (
         <div className="card">
           <h2>আগের ফাইল</h2>
+          <Pagination total={history.total} page={history.page} size={paging.size} digits={design.digits} label="টি ফাইল" />
           <div className="tbl">
             <table>
               <thead>
@@ -76,7 +81,7 @@ export default async function ExportPage({ searchParams }: PageProps<"/export">)
                 </tr>
               </thead>
               <tbody>
-                {history.map((e) => (
+                {history.rows.map((e) => (
                   <tr key={e.id}>
                     <td>{exportLabel(e.filters, design.digits)}</td>
                     <td>{fmtDhakaDate(e.createdAt, design.digits)}</td>

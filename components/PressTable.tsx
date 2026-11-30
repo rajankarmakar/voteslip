@@ -1,8 +1,21 @@
-import type { PressSummary } from "@/lib/data/press";
+import type { PressRow, PressSummary } from "@/lib/data/press";
 import { fmtDigits, fmtNumber } from "@/lib/text";
 
-/** Ward summary for the press report (screen and print). Server-safe, no hooks. */
-export function PressTable({ summary, digits, paper }: { summary: PressSummary; digits: "bn" | "en"; paper: "A4" | "A3" }) {
+/**
+ * Ward summary for the press report (screen and print). Server-safe, no hooks.
+ * `rows` is the page to show (default: every ward); the totals row always covers every ward.
+ */
+export function PressTable({
+  summary,
+  rows = summary.rows,
+  digits,
+  paper,
+}: {
+  summary: PressSummary;
+  rows?: PressRow[];
+  digits: "bn" | "en";
+  paper: "A4" | "A3";
+}) {
   const n = (v: number) => fmtNumber(v, digits);
   return (
     <table className="press-table">
@@ -16,7 +29,7 @@ export function PressTable({ summary, digits, paper }: { summary: PressSummary; 
         </tr>
       </thead>
       <tbody>
-        {summary.rows.map((r) => (
+        {rows.map((r) => (
           <tr key={r.ward ?? "none"}>
             <td>{r.ward == null ? "—" : fmtDigits(String(r.ward).padStart(2, "0"), digits)}</td>
             <td>{n(r.male)}</td>

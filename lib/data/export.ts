@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, type SQL } from "drizzle-orm";
 import { audit } from "@/lib/audit";
+import { clampPage, offsetOf, type Paging } from "@/lib/pagination";
 import { exportLog, voterDocuments, voters } from "@/lib/db/schema";
 import { withUser } from "@/lib/db/tenant";
 import { isSlipLayout, type SlipLayout } from "@/lib/slips/layout";
@@ -109,16 +110,23 @@ export async function getExport(userId: string, id: string): Promise<ExportRecor
   return (row && toRecord(row)) || undefined;
 }
 
-export async function listExports(userId: string, limit = 20): Promise<ExportRecord[]> {
-  const rows = await withUser(userId, (tx) =>
-    tx
+/** One page of the user's previous exports, newest first, plus the total. */
+export async function listExports(
+  userId: string,
+  paging: Paging = { page: 1, size: 20 },
+): Promise<{ rows: ExportRecord[]; total: number; page: number }> {
+  return withUser(userId, async (tx) => {
+    const [{ total }] = await tx.select({ total: count() }).from(exportLog).where(eq(exportLog.ownerId, userId));
+    const p = clampPage(paging, total);
+    const rows = await tx
       .select()
       .from(exportLog)
       .where(eq(exportLog.ownerId, userId))
       .orderBy(desc(exportLog.createdAt), desc(exportLog.id))
-      .limit(limit),
-  );
-  return rows.map(toRecord).filter((r): r is ExportRecord => r !== null);
+      .limit(p.size)
+      .offset(offsetOf(p));
+    return { rows: rows.map(toRecord).filter((r): r is ExportRecord => r !== null), total, page: p.page };
+  });
 }
 
 /** One print part: voters in a stable order (ward, area, list, serial) with their list's ward/area. */

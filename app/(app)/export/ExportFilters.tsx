@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { LAYOUT_SPEC, SLIP_LAYOUTS } from "@/lib/slips/layout";
 import { fmtDigits } from "@/lib/text";
 import type { ExportFilters as Filters } from "@/lib/validation/export";
@@ -16,6 +16,7 @@ export function ExportFilters(props: {
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const params = useSearchParams();
   const [state, action, pending] = useActionState<CreateExportState, FormData>(createExportAction, null);
   const f = props.filters;
 
@@ -38,6 +39,8 @@ export function ExportFilters(props: {
     };
     if ("ward" in patch) cur.area = "";
     const q = new URLSearchParams(Object.entries(cur).filter(([, v]) => v !== ""));
+    const size = params.get("size"); // keep the history table's page size (page resets)
+    if (size) q.set("size", size);
     router.replace(`${pathname}?${q}`, { scroll: false });
   }
 

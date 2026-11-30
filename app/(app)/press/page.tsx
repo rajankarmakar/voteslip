@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { Pagination } from "@/components/Pagination";
 import { PressTable } from "@/components/PressTable";
 import { requireUserOrNotFound } from "@/lib/auth";
 import { getSlipDesign } from "@/lib/data/designs";
 import { listWards } from "@/lib/data/documents";
 import { pressSummary } from "@/lib/data/press";
 import { getSettings } from "@/lib/data/settings";
+import { clampPage, offsetOf, parsePaging } from "@/lib/pagination";
 import { parsePressFilters } from "@/lib/validation/press";
 import { PressFilters } from "./PressFilters";
 
@@ -13,8 +15,12 @@ import { PressFilters } from "./PressFilters";
 export default async function PressPage({ searchParams }: PageProps<"/press">) {
   const userId = await requireUserOrNotFound();
   const [design, settings, wards] = await Promise.all([getSlipDesign(userId), getSettings(userId), listWards(userId)]);
-  const f = parsePressFilters(await searchParams, { layout: design.layout, paper: settings.paper });
+  const sp = await searchParams;
+  const f = parsePressFilters(sp, { layout: design.layout, paper: settings.paper });
   const summary = await pressSummary(userId, f);
+  // At most 99 wards: page on screen; the totals row (and the print sheet) still cover every ward.
+  const paging = clampPage(parsePaging(sp), summary.rows.length);
+  const pageRows = summary.rows.slice(offsetOf(paging), offsetOf(paging) + paging.size);
 
   return (
     <>
@@ -27,6 +33,7 @@ export default async function PressPage({ searchParams }: PageProps<"/press">) {
 
       <div className="card">
         <h2>সারসংক্ষেপ</h2>
+        <Pagination total={summary.rows.length} page={paging.page} size={paging.size} digits={design.digits} label="টি ওয়ার্ড" />
         {summary.rows.length === 0 ? (
           <p className="sub">
             এখনো কোনো প্রসেস করা ভোটার নেই।{" "}
@@ -36,7 +43,7 @@ export default async function PressPage({ searchParams }: PageProps<"/press">) {
           </p>
         ) : (
           <div className="tbl">
-            <PressTable summary={summary} digits={design.digits} paper={f.paper} />
+            <PressTable summary={summary} rows={pageRows} digits={design.digits} paper={f.paper} />
           </div>
         )}
         <p className="sub mt-3 text-[13px]">যাচাই বাকি থাকা ভোটার গণনায় নেই (পিডিএফ তৈরির ডিফল্টের মতো)।</p>
