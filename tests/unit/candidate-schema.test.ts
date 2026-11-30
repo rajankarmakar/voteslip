@@ -78,3 +78,13 @@ test("absent optional candidate fields become null, not empty strings", () => {
     electionDate: null,
   });
 });
+
+test("removeImageSchema: own candidate id + photo|symbol only", async () => {
+  const { removeImageSchema } = await import("@/lib/validation/candidates");
+  const candidateId = crypto.randomUUID();
+  expect(removeImageSchema.safeParse({ candidateId, kind: "photo" }).success).toBe(true);
+  expect(removeImageSchema.safeParse({ candidateId, kind: "symbol" }).success).toBe(true);
+  expect(removeImageSchema.safeParse({ candidateId, kind: "logo" }).success).toBe(false);
+  expect(removeImageSchema.safeParse({ candidateId: "x", kind: "photo" }).success).toBe(false);
+  expect(removeImageSchema.safeParse({ candidateId, kind: "photo", key: "u/x/photo/y" }).success).toBe(false);
+});

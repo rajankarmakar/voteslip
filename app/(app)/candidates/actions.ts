@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { ipHash } from "@/lib/audit";
-import { deleteCandidate, saveCandidate } from "@/lib/data/candidates";
+import { deleteCandidate, removeCandidateImage, saveCandidate } from "@/lib/data/candidates";
 import { allow } from "@/lib/ratelimit";
-import { candidateIdSchema, candidateSchema } from "@/lib/validation/candidates";
+import { candidateIdSchema, candidateSchema, removeImageSchema } from "@/lib/validation/candidates";
 
 export type SaveCandidateResult = { ok: true; id: string } | { ok: false; message: string };
 
@@ -36,5 +36,18 @@ export async function deleteCandidateAction(id: unknown): Promise<{ ok: boolean 
   if (!parsed.success) return { ok: false };
   const ok = await deleteCandidate(userId, parsed.data, await ipHash());
   revalidatePath("/candidates");
+  return { ok };
+}
+
+/** "ছবি সরান" / "প্রতীক সরান": clears the image and deletes the stored file. */
+export async function removeCandidateImageAction(input: unknown): Promise<{ ok: boolean }> {
+  const userId = await requireUser();
+  const parsed = removeImageSchema.safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const ip = await ipHash();
+  if (!(await allow("candidates", userId, ip))) return { ok: false };
+  const ok = await removeCandidateImage(userId, parsed.data.candidateId, parsed.data.kind, ip);
+  revalidatePath("/candidates");
+  revalidatePath("/formats");
   return { ok };
 }

@@ -155,6 +155,37 @@ describe.skipIf(!ready)("candidates", () => {
     expect(await r2.headObject(key)).toBeNull();
   });
 
+  test("remove photo or symbol: key cleared, stored file deleted, the other one kept", async () => {
+    const id = await create(A);
+    await up.completeImageUpload(A, (await upload(A, id, "photo", jpeg))!.uploadId);
+    await up.completeImageUpload(A, (await upload(A, id, "symbol", jpeg))!.uploadId);
+    const { photoKey, symbolKey } = await row(A, id);
+
+    expect(await cd.removeCandidateImage(A, id, "photo")).toBe(true);
+    expect((await row(A, id)).photoKey).toBeNull();
+    expect(await r2.headObject(photoKey!)).toBeNull();
+    expect((await row(A, id)).symbolKey).toBe(symbolKey); // symbol untouched
+    expect((await cd.getCandidate(A, id))!.photoUrl).toBeNull();
+    expect(await cd.removeCandidateImage(A, id, "photo")).toBe(false); // nothing left to remove
+
+    expect(await cd.removeCandidateImage(A, id, "symbol")).toBe(true);
+    expect((await row(A, id)).symbolKey).toBeNull();
+    expect(await r2.headObject(symbolKey!)).toBeNull();
+
+    // a new photo can be added again afterwards
+    expect(await up.completeImageUpload(A, (await upload(A, id, "photo", jpeg))!.uploadId)).toEqual({ ok: true });
+    expect((await row(A, id)).photoKey).not.toBeNull();
+  });
+
+  test("user B cannot remove A's candidate images (#2)", async () => {
+    const id = await create(A);
+    await up.completeImageUpload(A, (await upload(A, id, "photo", jpeg))!.uploadId);
+    const { photoKey } = await row(A, id);
+    expect(await cd.removeCandidateImage(B, id, "photo")).toBe(false);
+    expect((await row(A, id)).photoKey).toBe(photoKey);
+    expect(await r2.headObject(photoKey!)).not.toBeNull();
+  });
+
   test("markup in names is stored and returned verbatim as text (#8)", async () => {
     const XSS = "<img src=x onerror=alert(1)>";
     const id = await create(A, XSS);
