@@ -16,6 +16,7 @@ export const LIMITS = {
   candidates: { tokens: 120, windowSec: 3600 },
   formats: { tokens: 120, windowSec: 3600 },
   designs: { tokens: 120, windowSec: 3600 },
+  company: { tokens: 60, windowSec: 3600 },
   reviewEdit: { tokens: 1200, windowSec: 3600 },
   webhook: { tokens: 60, windowSec: 60 },
 } as const;

@@ -12,7 +12,7 @@ import { slipSerial } from "@/lib/slips/serial";
 import { SlipPage } from "@/lib/slips/templates";
 import { fmtNumber } from "@/lib/text";
 import { exportIdSchema, exportPartSchema } from "@/lib/validation/export";
-import { PrintButton } from "./PrintButton";
+import { PrintButton } from "@/components/PrintButton";
 
 // The tab title becomes the suggested PDF file name in most browsers.
 export async function generateMetadata({ params, searchParams }: PageProps<"/export/[id]">): Promise<Metadata> {

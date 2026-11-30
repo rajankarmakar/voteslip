@@ -111,8 +111,8 @@ export const candidates = pgTable("candidates", {
 export const imageUploads = pgTable("image_uploads", {
   id: uuid("id").primaryKey().defaultRandom(),
   ownerId: text("owner_id").notNull(),
-  candidateId: uuid("candidate_id").notNull(),
-  kind: text("kind", { enum: ["photo", "symbol"] }).notNull(),
+  candidateId: uuid("candidate_id"), // null for a company logo (migration 0008)
+  kind: text("kind", { enum: ["photo", "symbol", "logo"] }).notNull(),
   contentType: text("content_type", { enum: ["image/jpeg", "image/webp"] }).notNull(),
   sizeBytes: integer("size_bytes").notNull(),
   r2Key: text("r2_key").notNull(),

@@ -1,95 +1,13 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { CandidateView } from "@/lib/data/candidates";
-import { IMAGE_MAX_SIDE, reencodeImage, type ReencodeError } from "@/lib/reencode";
+import { ImagePick, PICK_ERRORS, UPLOAD_ERRORS, uploadImage } from "@/components/ImagePick";
+import { IMAGE_MAX_SIDE, reencodeImage } from "@/lib/reencode";
 import { deleteCandidateAction, saveCandidateAction } from "./actions";
 
 type Kind = "photo" | "symbol";
-
-const PICK_ERRORS: Record<ReencodeError, string> = {
-  unsupported: "শুধু JPG, PNG বা WebP ছবি দিন।",
-  too_large: "ছবিটি অনেক বড়।",
-  decode_failed: "ছবিটি পড়া যায়নি।",
-};
-
-const UPLOAD_ERRORS: Record<string, string> = {
-  invalid_file: "ছবিটি সঠিক নয়।",
-  rate_limited: "অনেকবার আপলোড হয়েছে। কিছুক্ষণ পরে চেষ্টা করুন।",
-  unauthorized: "আবার লগইন করুন।",
-};
-
-async function postJson(url: string, body: unknown) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(typeof data?.error === "string" ? data.error : "server_error");
-  return data;
-}
-
-/** init → presigned PUT → complete (server re-checks size + magic bytes). */
-async function uploadImage(candidateId: string, kind: Kind, blob: Blob) {
-  const init = await postJson("/api/uploads/init", { kind, candidateId, contentType: "image/jpeg", size: blob.size });
-  const put = await fetch(init.uploadUrl, { method: "PUT", body: blob, headers: init.headers });
-  if (!put.ok) throw new Error("upload_failed");
-  await postJson("/api/uploads/complete", { uploadId: init.uploadId });
-}
-
-function ImagePick(props: {
-  label: string;
-  currentUrl: string | null;
-  previewUrl: string | null;
-  error: string | null;
-  disabled: boolean;
-  onPick: (f: File | undefined) => void;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const src = props.previewUrl ?? props.currentUrl;
-  return (
-    <div className="flex flex-col items-center gap-2">
-      <button
-        type="button"
-        className="ph overflow-hidden"
-        style={{ width: 140, height: 160 }}
-        onClick={() => inputRef.current?.click()}
-        disabled={props.disabled}
-        aria-label={`${props.label} ${src ? "বদলান" : "আপলোড"}`}
-      >
-        {src ? (
-          // Presigned GET (5 min) or a local blob: URL; next/image would proxy through the server.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt={props.label} className="size-full object-contain" />
-        ) : (
-          <span>
-            {props.label}
-            <br />
-            আপলোড
-          </span>
-        )}
-      </button>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        className="sr-only"
-        tabIndex={-1}
-        onChange={(e) => {
-          props.onPick(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-      />
-      {props.error && (
-        <p role="alert" className="max-w-36 text-center text-[13px] text-red-700">
-          {props.error}
-        </p>
-      )}
-    </div>
-  );
-}
 
 const SAVED = { ok: true, message: "সংরক্ষিত হয়েছে" };
 const IMAGE_FAILED = { ok: false, message: "তথ্য সংরক্ষিত, কিন্তু ছবি আপলোড হয়নি।" };
@@ -134,7 +52,7 @@ export function CandidateForm({ candidate, saved }: { candidate: CandidateView |
         const img = images[kind];
         if (!img || img.uploaded) continue;
         try {
-          await uploadImage(saved.id, kind, img.blob);
+          await uploadImage({ kind, candidateId: saved.id }, img.blob);
           setImages((i) => (i[kind] === img ? { ...i, [kind]: { ...img, uploaded: true } } : i));
         } catch (err) {
           const code = err instanceof Error ? err.message : "";
