@@ -157,11 +157,15 @@ body {
 /* The poster's greys are part of the design: print them even if "Background graphics" is off. */
 .vs-poster svg, .poster-sheet svg { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 
-/* ---- Segmented switch (format preview: সাদা-কালো / রঙিন) ---- */
+/* ---- Poster image colour tabs (components/ImageColorTabs.tsx), attached to the preview ---- */
 @layer components {
-  .seg { display: inline-flex; border: 1px solid var(--color-primary); border-radius: 8px; overflow: hidden; }
-  .seg-opt { min-height: 36px; padding: 6px 14px; font-size: 14px; color: var(--color-primary); background: #fff; cursor: pointer; display: inline-flex; align-items: center; }
-  .seg-opt + .seg-opt { border-left: 1px solid var(--color-primary); }
-  .seg-opt.on { background: var(--color-primary); color: #fff; font-weight: 600; }
-  .seg-opt:focus-within { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .img-tabs { display: flex; gap: 4px; }
+  .img-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 18px; border: 1px solid var(--color-border); border-bottom: 0; border-radius: 10px 10px 0 0; background: #eef2ef; color: var(--color-muted); font-size: 15px; font-weight: 500; cursor: pointer; position: relative; top: 1px; }
+  .img-tab:hover { color: var(--color-ink); }
+  .img-tab.on { background: #fff; color: var(--color-primary); font-weight: 700; border-color: var(--color-primary); border-bottom: 1px solid #fff; z-index: 1; }
+  .img-tab:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; } /* keyboard focus only */
+  .img-tab-dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.25); }
+  .img-tab-dot.bw { background: linear-gradient(90deg, #111 50%, #e5e5e5 50%); }
+  .img-tab-dot.color { background: conic-gradient(#e8452c, #f5b800, #2fb36b, #2b7bd8, #9b51e0, #e8452c); }
+  .img-tabs-panel { border: 1px solid var(--color-primary); border-radius: 0 10px 10px 10px; }
 }

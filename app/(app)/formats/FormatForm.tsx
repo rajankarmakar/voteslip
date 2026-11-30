@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ImageColorTabs } from "@/components/ImageColorTabs";
 import { Poster } from "@/components/Poster";
 import type { FormatView } from "@/lib/data/formats";
 import { DEFAULT_POSTER_TEXTS, POSTER_FIELDS, type ImageColor, type PosterField, type PosterTexts } from "@/lib/poster/fields";
@@ -143,34 +144,14 @@ export function FormatForm({
       <div className="card col" style={{ flex: 1.3, minWidth: 360, position: "sticky", top: 16 }}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="!mb-0">প্রিভিউ</h2>
-          {/* Saved with the format (form="format-form"): the slips and the poster print use it too. */}
-          <div role="radiogroup" aria-label="ছবি ও প্রতীকের রং" className="seg">
-            {(
-              [
-                ["bw", "সাদা-কালো"],
-                ["color", "রঙিন"],
-              ] as const
-            ).map(([value, label]) => (
-              <label key={value} className={imageColor === value ? "seg-opt on" : "seg-opt"}>
-                <input
-                  type="radio"
-                  form="format-form"
-                  name="imageColor"
-                  value={value}
-                  checked={imageColor === value}
-                  onChange={() => setImageColor(value)}
-                  className="sr-only"
-                />
-                {label}
-              </label>
-            ))}
-          </div>
           {format && (
             <Link className="btn o" href={`/formats/print?id=${format.id}`}>
               পোস্টার প্রিন্ট
             </Link>
           )}
         </div>
+        {/* Saved with the format (form="format-form"): the slips and the poster print use it too. */}
+        <ImageColorTabs value={imageColor} onChange={setImageColor} form="format-form" />
         <Poster
           texts={texts}
           name={candidate?.name ?? null}
@@ -178,7 +159,7 @@ export function FormatForm({
           symbolUrl={candidate?.symbolUrl ?? null}
           imageColor={imageColor}
           uid="preview"
-          className="border border-border"
+          className="img-tabs-panel"
         />
         <p className="sub mt-2 text-[13px]">
           {candidate
