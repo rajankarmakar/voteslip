@@ -1,0 +1,6 @@
+# CI placeholder values (not real secrets) committed in 5d6fd03875f23586ffe11f1311963597c66badbd, before the workflow
+# switched to generating them at runtime. Ignored by exact fingerprint only:
+# the same strings anywhere else, or in any other commit, still fail the scan.
+5d6fd03875f23586ffe11f1311963597c66badbd:.github/workflows/ci.yml:generic-api-key:23
+5d6fd03875f23586ffe11f1311963597c66badbd:.github/workflows/ci.yml:generic-api-key:25
+5d6fd03875f23586ffe11f1311963597c66badbd:.github/workflows/ci.yml:generic-api-key:26

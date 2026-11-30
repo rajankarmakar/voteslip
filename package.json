@@ -16,7 +16,8 @@
     "db:setup": "bun scripts/setup.ts",
     "setup": "bun scripts/setup.ts",
     "down": "docker compose stop",
-    "postinstall": "bun scripts/copy-assets.ts"
+    "postinstall": "bun scripts/copy-assets.ts",
+    "gate:http": "bun scripts/security-gate.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1181.0",
@@ -29,8 +30,8 @@
     "next": "16.4.6",
     "pdfjs-dist": "^6.5.438",
     "postgres": "^4.2.0",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "server-only": "^0.0.1",
     "tesseract.js": "^7.0.0",
     "wasm-feature-detect": "^1.10.1",
@@ -43,7 +44,6 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",

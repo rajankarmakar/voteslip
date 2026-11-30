@@ -14,3 +14,25 @@ export function sniff(bytes: Uint8Array): SniffedType {
   if (b.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "webp";
   return null;
 }
+
+// Markers that never occur in canvas-encoded JPEG/WebP but make a file a polyglot
+// (HTML/SVG/XML/PDF/script hidden after valid image bytes).
+const POLYGLOT_MARKERS = ["<script", "<html", "<svg", "<?xml", "<!doctype", "<iframe", "<body", "javascript:", "%pdf-"];
+
+/**
+ * Whole-file check for an uploaded candidate image (spec §7, §15 #6). The browser
+ * re-encodes images, so a legitimate upload is exactly one clean JPEG or WebP:
+ * right magic bytes, proper end (JPEG EOI / RIFF size), nothing appended, no markup.
+ */
+export function isCleanImage(b: Uint8Array, type: "jpeg" | "webp"): boolean {
+  if (sniff(b) !== type) return false;
+  if (type === "jpeg") {
+    if (b[b.length - 2] !== 0xff || b[b.length - 1] !== 0xd9) return false; // ends at EOI
+  } else {
+    const riffSize = b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24);
+    if (riffSize + 8 !== b.length) return false; // nothing after the RIFF chunk
+  }
+  // latin1 keeps a 1:1 byte→char mapping, so markers are found anywhere in the file.
+  const text = Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString("latin1").toLowerCase();
+  return !POLYGLOT_MARKERS.some((m) => text.includes(m));
+}

@@ -17,6 +17,9 @@ if (existsSync(envFile)) {
   }
 }
 
+// Per-IP rate limits need the salt; without it every request shares one "no-ip" bucket.
+process.env.IP_HASH_SALT ??= "test-only-ip-hash-salt";
+
 // Server code under test (lib/db/client.ts) reads DATABASE_URL: point it at the TEST database only.
 if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 else delete process.env.DATABASE_URL;
