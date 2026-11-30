@@ -15,7 +15,8 @@
     "db:app-user": "bun scripts/set-app-user-password.ts",
     "db:setup": "bun scripts/setup.ts",
     "setup": "bun scripts/setup.ts",
-    "down": "docker compose stop"
+    "down": "docker compose stop",
+    "postinstall": "bun scripts/copy-assets.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1181.0",
@@ -25,6 +26,7 @@
     "@upstash/redis": "^1.41.1",
     "drizzle-orm": "^0.45.4",
     "next": "16.4.6",
+    "pdfjs-dist": "^6.5.438",
     "postgres": "^4.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -32,6 +34,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/bun": "^1.4.5",
     "@types/node": "^20",

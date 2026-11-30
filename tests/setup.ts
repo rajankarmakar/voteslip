@@ -11,7 +11,7 @@ const envFile = join(import.meta.dir, "..", ".env.local");
 if (existsSync(envFile)) {
   for (const line of readFileSync(envFile, "utf8").split("\n")) {
     const m = line.match(
-      /^(TEST_DATABASE_URL(?:_MIGRATE)?|TEST_R2_BUCKET|R2_ENDPOINT|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY|UPSTASH_REDIS_REST_URL|UPSTASH_REDIS_REST_TOKEN)=(\S+)/,
+      /^(TEST_DATABASE_URL(?:_MIGRATE)?|TEST_R2_BUCKET|R2_ENDPOINT|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY|UPSTASH_REDIS_REST_URL|UPSTASH_REDIS_REST_TOKEN|SAMPLE_VOTER_PDF)=(.+)/,
     );
     if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
   }

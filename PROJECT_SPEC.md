@@ -299,7 +299,7 @@ export async function withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): P
 - Cleanup job: delete `pending` rows and objects older than 1 hour.
 
 **PDF and OCR safety**
-- Use the latest `pdfjs-dist` and set `isEvalSupported: false`. Self-host the pdf.js worker and the Tesseract worker, core and `ben` data under `/public` (no third-party CDN, so CSP can stay strict).
+- Use the latest `pdfjs-dist` (v6+ contains no eval; on older versions set `isEvalSupported: false`). Self-host the pdf.js worker and the Tesseract worker, core and `ben` data under `/public` (no third-party CDN, so CSP can stay strict).
 - Rendering happens in the user's own browser with their own file, so a malicious PDF can only affect that user's tab. Still, never render PDFs from other users.
 
 **XSS and output encoding**
