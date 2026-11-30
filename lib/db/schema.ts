@@ -105,6 +105,18 @@ export const candidates = pgTable("candidates", {
   createdAt: createdAt(),
 });
 
+/** Pending candidate image upload; removed once verified (migration 0005). */
+export const imageUploads = pgTable("image_uploads", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: text("owner_id").notNull(),
+  candidateId: uuid("candidate_id").notNull(),
+  kind: text("kind", { enum: ["photo", "symbol"] }).notNull(),
+  contentType: text("content_type", { enum: ["image/jpeg", "image/webp"] }).notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  r2Key: text("r2_key").notNull(),
+  createdAt: createdAt(),
+});
+
 export const slipFormats = pgTable("slip_formats", {
   id: uuid("id").primaryKey().defaultRandom(),
   ownerId: text("owner_id").notNull(),

@@ -1,11 +1,11 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { audit } from "@/lib/audit";
-import { voterDocuments } from "@/lib/db/schema";
+import { candidates, imageUploads, voterDocuments } from "@/lib/db/schema";
 import { withUser } from "@/lib/db/tenant";
-import { MAX_PDF_BYTES, sniff } from "@/lib/files";
+import { MAX_IMAGE_BYTES, MAX_PDF_BYTES, sniff } from "@/lib/files";
 import { deleteObject, headObject, newObjectKey, presignPut, readHead } from "@/lib/r2";
-import type { PdfUploadInit } from "@/lib/validation/upload";
+import type { ImageUploadInit, PdfUploadInit } from "@/lib/validation/upload";
 
 const PUT_TTL_SECONDS = 120;
 
@@ -60,5 +60,91 @@ export async function completePdfUpload(userId: string, documentId: string, ip?:
     await tx.update(voterDocuments).set({ status: "uploaded" }).where(eq(voterDocuments.id, doc.id));
     await audit(tx, userId, "document.upload", "voter_documents", doc.id, ip);
   });
+  return { ok: true };
+}
+
+const IMAGE_MAGIC = { "image/jpeg": "jpeg", "image/webp": "webp" } as const;
+
+/**
+ * Candidate photo/symbol, step 1. The candidate must be the caller's own
+ * (RLS + explicit owner check); otherwise null, same as an unknown id.
+ */
+export async function createImageUpload(userId: string, input: ImageUploadInit, ip?: string | null) {
+  const key = newObjectKey(userId, input.kind);
+  const uploadId = await withUser(userId, async (tx) => {
+    const [cand] = await tx
+      .select({ id: candidates.id })
+      .from(candidates)
+      .where(and(eq(candidates.id, input.candidateId), eq(candidates.ownerId, userId)))
+      .limit(1);
+    if (!cand) return null;
+    const [row] = await tx
+      .insert(imageUploads)
+      .values({
+        ownerId: userId,
+        candidateId: cand.id,
+        kind: input.kind,
+        contentType: input.contentType,
+        sizeBytes: input.size,
+        r2Key: key,
+      })
+      .returning({ id: imageUploads.id });
+    await audit(tx, userId, `candidate.${input.kind}_upload_init`, "candidates", cand.id, ip);
+    return row.id;
+  });
+  if (!uploadId) return null;
+  const put = await presignPut(key, input.contentType, input.size, PUT_TTL_SECONDS);
+  return { uploadId, uploadUrl: put.url, headers: put.headers };
+}
+
+/**
+ * Candidate photo/symbol, step 2: size + magic bytes must match what was declared
+ * and signed. On success the key replaces the candidate's old one (old object deleted).
+ * On any mismatch the object and the pending row are deleted.
+ */
+export async function completeImageUpload(userId: string, uploadId: string, ip?: string | null): Promise<CompleteResult> {
+  const up = await withUser(userId, async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(imageUploads)
+      .where(and(eq(imageUploads.id, uploadId), eq(imageUploads.ownerId, userId)))
+      .limit(1);
+    return row;
+  });
+  if (!up) return { ok: false, reason: "not_found" };
+
+  const head = await headObject(up.r2Key);
+  let valid = !!head && head.size === up.sizeBytes && head.size <= MAX_IMAGE_BYTES;
+  if (valid) valid = sniff(await readHead(up.r2Key, 16)) === IMAGE_MAGIC[up.contentType];
+
+  if (!valid) {
+    if (head) await deleteObject(up.r2Key);
+    await withUser(userId, async (tx) => {
+      await tx.delete(imageUploads).where(eq(imageUploads.id, up.id));
+      await audit(tx, userId, `candidate.${up.kind}_upload_rejected`, "candidates", up.candidateId, ip);
+    });
+    return { ok: false, reason: "invalid_file" };
+  }
+
+  const column = up.kind === "photo" ? "photoKey" : "symbolKey";
+  const oldKey = await withUser(userId, async (tx) => {
+    const [cand] = await tx
+      .select({ old: candidates[column] })
+      .from(candidates)
+      .where(and(eq(candidates.id, up.candidateId), eq(candidates.ownerId, userId)))
+      .for("update")
+      .limit(1);
+    // Candidate deleted meanwhile: the FK cascade removed the upload row, nothing to attach.
+    if (!cand) return undefined;
+    await tx.update(candidates).set({ [column]: up.r2Key }).where(eq(candidates.id, up.candidateId));
+    await tx.delete(imageUploads).where(eq(imageUploads.id, up.id));
+    await audit(tx, userId, `candidate.${up.kind}_upload`, "candidates", up.candidateId, ip);
+    return cand.old;
+  });
+  if (oldKey === undefined) {
+    await deleteObject(up.r2Key);
+    return { ok: false, reason: "not_found" };
+  }
+  if (oldKey) await deleteObject(oldKey);
   return { ok: true };
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_PDF_BYTES } from "@/lib/files";
+import { MAX_IMAGE_BYTES, MAX_PDF_BYTES } from "@/lib/files";
 import { cleanText, toAsciiDigits } from "@/lib/text";
 
 export const ELECTION_TYPES = ["union_parishad", "upazila_parishad", "pourashava", "city_corporation", "national"] as const;
@@ -47,3 +47,17 @@ export const pdfUploadInitSchema = z
 export type PdfUploadInit = z.infer<typeof pdfUploadInitSchema>;
 
 export const uploadCompleteSchema = z.object({ documentId: z.uuid() }).strict();
+
+/** POST /api/uploads/init for a candidate photo or symbol (re-encoded in the browser). */
+export const imageUploadInitSchema = z
+  .object({
+    kind: z.enum(["photo", "symbol"]),
+    candidateId: z.uuid(),
+    contentType: z.enum(["image/jpeg", "image/webp"]),
+    size: z.number().int().positive().max(MAX_IMAGE_BYTES),
+  })
+  .strict();
+
+export type ImageUploadInit = z.infer<typeof imageUploadInitSchema>;
+
+export const imageUploadCompleteSchema = z.object({ uploadId: z.uuid() }).strict();

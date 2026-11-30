@@ -14,6 +14,7 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
   let owner: postgres.Sql;
   let app: postgres.Sql;
   let appUrl: string;
+  let candA: string;
   let docA: string;
 
   /** Run fn as app_user inside a transaction with app.user_id = userId (or unset). */
@@ -51,7 +52,10 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
         values (${A}, 'male', ${"u/" + A + "/pdf/" + crypto.randomUUID()}, 1000) returning id`;
       await tx`insert into voters (owner_id, document_id, serial_no, name, voter_no, page_no, bbox)
         values (${A}, ${d.id}, 1, 'ক', '1234567890123', 3, '{"x":0,"y":0,"w":1,"h":1}')`;
-      await tx`insert into candidates (owner_id, position, name) values (${A}, 'চেয়ারম্যান', 'খ')`;
+      const [c] = await tx`insert into candidates (owner_id, position, name) values (${A}, 'চেয়ারম্যান', 'খ') returning id`;
+      candA = c.id;
+      await tx`insert into image_uploads (owner_id, candidate_id, kind, content_type, size_bytes, r2_key)
+        values (${A}, ${c.id}, 'photo', 'image/jpeg', 100, ${"u/" + A + "/photo/" + crypto.randomUUID()})`;
       await tx`insert into user_settings (owner_id, digits) values (${A}, 'en')`;
       return d.id as string;
     });
@@ -70,13 +74,13 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
   test("#3a user B sees 0 of A's rows", async () => {
     const counts = await as(B, async (tx) => {
       const out: Record<string, number> = {};
-      for (const t of ["voter_documents", "voters", "candidates", "user_settings"]) {
+      for (const t of ["voter_documents", "voters", "candidates", "image_uploads", "user_settings"]) {
         const [{ n }] = await tx.unsafe(`select count(*)::int as n from ${t}`);
         out[t] = n;
       }
       return out;
     });
-    expect(counts).toEqual({ voter_documents: 0, voters: 0, candidates: 0, user_settings: 0 });
+    expect(counts).toEqual({ voter_documents: 0, voters: 0, candidates: 0, image_uploads: 0, user_settings: 0 });
   });
 
   test("user A sees own rows", async () => {
@@ -111,6 +115,17 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
       as(B, (tx) => tx`insert into voters (owner_id, document_id, serial_no, name, voter_no, page_no, bbox)
         values (${B}, ${docA}, 2, 'x', '1234567890', 1, '{"x":0,"y":0,"w":1,"h":1}')`),
     ).rejects.toThrow(/foreign key/);
+  });
+
+  test("#4 image upload pointing at another tenant's candidate → FK error", async () => {
+    await expect(
+      as(B, (tx) => tx`insert into image_uploads (owner_id, candidate_id, kind, content_type, size_bytes, r2_key)
+        values (${B}, ${candA}, 'photo', 'image/jpeg', 100, ${"u/" + B + "/photo/" + crypto.randomUUID()})`),
+    ).rejects.toThrow(/foreign key/);
+  });
+
+  test("pending image uploads cannot be edited in place (no UPDATE grant)", async () => {
+    await expect(as(A, (tx) => tx`update image_uploads set r2_key = 'u/x/photo/y'`)).rejects.toThrow(/permission denied/);
   });
 
   test("audit_log is append-only for app_user", async () => {
