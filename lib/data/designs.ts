@@ -97,3 +97,17 @@ export async function saveSlipDesign(userId: string, input: SlipDesignInput, ip?
     return true;
   });
 }
+
+/**
+ * The candidate shown on the poster outside an export: the one saved on স্লিপ ডিজাইন,
+ * otherwise the most recent one. null if the user has no candidate yet.
+ */
+export async function getPosterCandidate(
+  userId: string,
+): Promise<{ name: string; photoUrl: string | null; symbolUrl: string | null } | null> {
+  const { getCandidate, listCandidates } = await import("@/lib/data/candidates");
+  const design = await getSlipDesign(userId);
+  const id = design.candidateId ?? (await listCandidates(userId))[0]?.id;
+  const c = id ? await getCandidate(userId, id) : undefined;
+  return c ? { name: c.name, photoUrl: c.photoUrl, symbolUrl: c.symbolUrl } : null;
+}

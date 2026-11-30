@@ -94,7 +94,7 @@ export default async function ExportPrintPage({ params, searchParams }: PageProp
       ) : (
         <div className="print-sheets">
           {paginate(slips, exp.layout).map((page, i) => (
-            <SlipPage key={i} layout={exp.layout} slips={page} ctx={ctx} />
+            <SlipPage key={i} page={i} layout={exp.layout} slips={page} ctx={ctx} />
           ))}
         </div>
       )}

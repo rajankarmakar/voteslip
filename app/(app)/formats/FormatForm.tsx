@@ -1,78 +1,50 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Poster } from "@/components/Poster";
 import type { FormatView } from "@/lib/data/formats";
-import type { FormatTextField } from "@/lib/validation/formats";
+import { DEFAULT_POSTER_TEXTS, POSTER_FIELDS, type PosterField, type PosterTexts } from "@/lib/poster/fields";
 import { deleteFormatAction, saveFormatAction, type SaveFormatState } from "./actions";
 
-const FIELDS: { key: FormatTextField; label: string; max: number; example: string }[] = [
-  { key: "header1", label: "হেডার ১", max: 200, example: "বিসমিল্লাহির রহমানির রাহিম" },
-  { key: "header2", label: "হেডার ২", max: 200, example: "আসন্ন ০১ নং ইউনিয়ন পরিষদ নির্বাচনে" },
-  { key: "body1", label: "বডি ১", max: 300, example: "প্রিয় ভোটার ভাই ও বোনেরা," },
-  { key: "body2", label: "বডি ২", max: 300, example: "আপনার মূল্যবান ভোট দিন" },
-  { key: "body3", label: "বডি ৩", max: 300, example: "" },
-  { key: "footer1", label: "ফুটার ১", max: 200, example: "প্রচারে: ০১ নং ওয়ার্ডের জনগণ" },
-  { key: "footer2", label: "ফুটার ২", max: 200, example: "" },
-];
+export type PreviewCandidate = { name: string; photoUrl: string | null; symbolUrl: string | null } | null;
 
-type Texts = Record<FormatTextField, string>;
-
-/** How the texts sit on a slip; also used by the slip designs later. Plain text only. */
-function Preview({ t }: { t: Texts }) {
-  const empty = FIELDS.every((f) => !t[f.key].trim());
-  return (
-    <div className="slip flex-col items-center text-center" aria-label="স্লিপের লেখার প্রিভিউ">
-      {empty && <span className="sub">লেখা দিলে এখানে দেখা যাবে</span>}
-      {t.header1 && <b>{t.header1}</b>}
-      {t.header2 && <span>{t.header2}</span>}
-      {t.body1 && <span>{t.body1}</span>}
-      {t.body2 && <b>{t.body2}</b>}
-      {t.body3 && <span>{t.body3}</span>}
-      {(t.footer1 || t.footer2) && <span className="mt-1 h-px w-full bg-ink/30" aria-hidden />}
-      {t.footer1 && <small>{t.footer1}</small>}
-      {t.footer2 && <small>{t.footer2}</small>}
-    </div>
-  );
-}
-
-export function FormatForm({ format, saved }: { format: FormatView | null; saved: boolean }) {
+/**
+ * Format setup = the campaign poster's texts. The preview on the right is the same
+ * <Poster> drawing used on every slip and in the poster print, so it matches 100%.
+ */
+export function FormatForm({
+  format,
+  saved,
+  candidate,
+}: {
+  format: FormatView | null;
+  saved: boolean;
+  /** From প্রার্থী সেটআপ: name, photo and symbol on the poster. null → sample name + placeholders. */
+  candidate: PreviewCandidate;
+}) {
   const router = useRouter();
   const [state, action, pending] = useActionState<SaveFormatState, FormData>(saveFormatAction, null);
-  const [texts, setTexts] = useState<Texts>(
-    () => Object.fromEntries(FIELDS.map((f) => [f.key, format?.[f.key] ?? ""])) as Texts,
+  // Controlled: React resets uncontrolled fields after a form action, even when it returns an error.
+  // A new format starts from the sample poster's texts.
+  const [texts, setTexts] = useState<PosterTexts>(() =>
+    format ? (Object.fromEntries(POSTER_FIELDS.map((f) => [f.key, format[f.key] ?? ""])) as PosterTexts) : { ...DEFAULT_POSTER_TEXTS },
   );
+  const [name, setName] = useState(format?.name ?? "");
+  const [isActive, setIsActive] = useState(format?.isActive ?? true);
   const [armed, setArmed] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [deleting, startDelete] = useTransition();
-  // Controlled: React resets uncontrolled fields after a form action, even when it returns an error.
-  const [name, setName] = useState(format?.name ?? "");
-  const [isActive, setIsActive] = useState(format?.isActive ?? true);
-  const header = FIELDS.slice(0, 2);
-  const rest = FIELDS.slice(2);
 
-  const input = (f: (typeof FIELDS)[number]) => (
-    <label key={f.key} className="lbl">
-      {f.label}
-      <input
-        className="in"
-        type="text"
-        name={f.key}
-        maxLength={f.max}
-        placeholder={f.example ? `যেমন: ${f.example}` : undefined}
-        value={texts[f.key]}
-        onChange={(e) => setTexts((t) => ({ ...t, [f.key]: e.target.value }))}
-      />
-    </label>
-  );
-
+  const set = (key: PosterField, value: string) => setTexts((t) => ({ ...t, [key]: value }));
   const message = state ?? (saved ? { ok: true, message: "সংরক্ষিত হয়েছে" } : null);
 
   return (
     <div className="row" style={{ alignItems: "flex-start" }}>
-      <form action={action} className="card col flex flex-col gap-3" style={{ flex: 2, minWidth: 320 }}>
+      <form action={action} className="card col flex flex-col gap-3" style={{ flex: 1, minWidth: 320 }}>
         <fieldset className="flex flex-col gap-3" disabled={pending || deleting}>
-          <legend className="sr-only">ফরম্যাটের লেখা</legend>
+          <legend className="sr-only">পোস্টারের লেখা</legend>
           {format && <input type="hidden" name="id" value={format.id} />}
           <label className="lbl">
             ফরম্যাটের নাম
@@ -87,14 +59,33 @@ export function FormatForm({ format, saved }: { format: FormatView | null; saved
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          <div className="row">
-            {header.map((f) => (
-              <div key={f.key} className="col">
-                {input(f)}
-              </div>
-            ))}
-          </div>
-          {rest.map(input)}
+
+          {POSTER_FIELDS.map((f) => (
+            <label key={f.key} className="lbl">
+              {f.label}
+              {"multiline" in f && f.multiline ? (
+                <textarea
+                  className="in"
+                  name={f.key}
+                  rows={3}
+                  maxLength={f.max}
+                  value={texts[f.key] ?? ""}
+                  onChange={(e) => set(f.key, e.target.value)}
+                />
+              ) : (
+                <input
+                  className="in"
+                  type="text"
+                  name={f.key}
+                  maxLength={f.max}
+                  value={texts[f.key] ?? ""}
+                  onChange={(e) => set(f.key, e.target.value)}
+                />
+              )}
+              {"hint" in f && <span className="sub mt-1 block text-[13px] font-normal">{f.hint}</span>}
+            </label>
+          ))}
+
           <label className="lbl flex min-h-11 flex-row items-center gap-2">
             <input
               type="checkbox"
@@ -107,9 +98,12 @@ export function FormatForm({ format, saved }: { format: FormatView | null; saved
           </label>
         </fieldset>
 
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
           <button className="btn" type="submit" disabled={pending || deleting}>
             {pending ? "সংরক্ষণ হচ্ছে…" : "সংরক্ষণ করুন"}
+          </button>
+          <button type="button" className="btn o" disabled={pending || deleting} onClick={() => setTexts({ ...DEFAULT_POSTER_TEXTS })}>
+            নমুনা লেখা ফিরিয়ে আনুন
           </button>
           {format &&
             (armed ? (
@@ -145,9 +139,37 @@ export function FormatForm({ format, saved }: { format: FormatView | null; saved
         </div>
       </form>
 
-      <div className="card col">
-        <h2>প্রিভিউ</h2>
-        <Preview t={texts} />
+      <div className="card col" style={{ flex: 1.3, minWidth: 360, position: "sticky", top: 16 }}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="!mb-0">প্রিভিউ</h2>
+          {format && (
+            <Link className="btn o" href={`/formats/print?id=${format.id}`}>
+              পোস্টার প্রিন্ট
+            </Link>
+          )}
+        </div>
+        <Poster
+          texts={texts}
+          name={candidate?.name ?? null}
+          photoUrl={candidate?.photoUrl ?? null}
+          symbolUrl={candidate?.symbolUrl ?? null}
+          uid="preview"
+          className="border border-border"
+        />
+        <p className="sub mt-2 text-[13px]">
+          {candidate
+            ? `নাম, ছবি ও প্রতীক: ${candidate.name} (প্রার্থী সেটআপ থেকে)। `
+            : "প্রার্থী যোগ করলে নমুনা নামের জায়গায় প্রার্থীর নাম, ছবি ও প্রতীক দেখাবে। "}
+          স্লিপে ও প্রিন্টে এই পোস্টারই হুবহু ছাপা হবে।
+          {!candidate && (
+            <>
+              {" "}
+              <Link href="/candidates" className="text-primary underline">
+                প্রার্থী সেটআপ
+              </Link>
+            </>
+          )}
+        </p>
       </div>
     </div>
   );
