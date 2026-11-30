@@ -21,6 +21,24 @@ const eslintConfig = defineConfig([
       "no-new-func": "error",
     },
   },
+  {
+    // Spec §6.4: only lib/db/tenant.ts may import the raw db client (everything else uses withUser).
+    files: ["**/*.{ts,tsx}"],
+    ignores: ["lib/db/tenant.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "(^@/lib/db/client$|/db/client$|^\\./client$)",
+              message: "Import withUser from @/lib/db/tenant instead of the raw db client (spec §6.4).",
+            },
+          ],
+        },
+      ],
+    },
+  },
   globalIgnores([
     ".next/**",
     "out/**",

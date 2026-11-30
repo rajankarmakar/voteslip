@@ -8,12 +8,15 @@
   --color-primary-tint: #e3f1ea;
   --color-border: #d8e0da;
   --color-warning-bg: #fef3e2;
+  --color-muted: #52625a;
   --radius-card: 12px;
   --radius-control: 8px;
   --font-sans: var(--font-hind-siliguri), system-ui, sans-serif;
 }
 
 body {
+  font-size: 15px;
+  line-height: 1.5;
   background: var(--color-ground);
   color: var(--color-ink);
   font-family: var(--font-sans);
@@ -22,4 +25,89 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+   Component classes ported from the design canvas (design/screens/*.html).
+   Use these names so every screen matches the design 1:1.
+   --------------------------------------------------------------------------- */
+@layer components {
+  .app { display: flex; min-height: 100vh; }
+  .side { width: 230px; background: #10261d; padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; flex: none; }
+  .logo { font-weight: 700; font-size: 18px; color: #fff; padding: 4px 12px 18px; }
+  .nav { padding: 10px 12px; border-radius: 8px; color: #c9d9d0; text-decoration: none; display: block; min-height: 44px; }
+  .nav:hover { background: #173a2d; color: #fff; }
+  .nav.on { background: #1d4a39; color: #fff; font-weight: 600; }
+  .main { flex: 1; padding: 28px 32px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  .main h1 { margin: 0; font-size: 26px; font-weight: 700; }
+  .main h2 { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
+  .sub { color: var(--color-muted); margin: 0; }
+  .card { background: #fff; border: 1px solid var(--color-border); border-radius: 12px; padding: 18px; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; }
+  .col { flex: 1; min-width: 230px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; background: var(--color-primary); color: #fff; border: 0; border-radius: 8px; padding: 10px 20px; font-size: 15px; font-weight: 600; min-height: 44px; cursor: pointer; }
+  .btn:disabled { opacity: 0.6; cursor: wait; }
+  .btn.o { background: #fff; color: var(--color-primary); border: 1px solid var(--color-primary); }
+  .lbl { display: block; font-weight: 500; font-size: 14px; }
+  .in { display: block; width: 100%; min-height: 44px; margin-top: 4px; border: 1px solid #aebdb4; border-radius: 8px; padding: 8px 12px; font-size: 15px; background: #fff; color: var(--color-ink); }
+  .tbl { overflow-x: auto; }
+  .tbl table { width: 100%; border-collapse: collapse; }
+  .tbl th, .tbl td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--color-border); font-size: 14px; }
+  .tbl th { color: var(--color-muted); font-weight: 600; }
+  .tag { display: inline-block; padding: 1px 10px; border-radius: 99px; font-size: 13px; background: var(--color-primary-tint); color: #0b5a41; }
+  .tag.w { background: var(--color-warning-bg); color: #8a4107; }
+  .drop { border: 2px dashed #8fa99a; border-radius: 12px; padding: 36px; text-align: center; color: var(--color-muted); }
+  .bar { height: 10px; background: var(--color-primary-tint); border-radius: 5px; }
+  .bar > i { display: block; height: 10px; background: var(--color-primary); border-radius: 5px; }
+  .big { font-size: 32px; font-weight: 700; color: var(--color-primary); }
+  .ph { background: #e8ede9; border: 1px dashed #8fa99a; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: var(--color-muted); font-size: 13px; text-align: center; }
+  .slip { background: #fff; border: 1.5px solid var(--color-ink); padding: 10px; font-size: 13px; display: flex; gap: 10px; line-height: 1.4; }
+  .chip { display: inline-block; padding: 8px 14px; border: 1px solid #aebdb4; border-radius: 8px; background: #fff; }
+  .chip.on { border-color: var(--color-primary); background: var(--color-primary-tint); font-weight: 600; }
+
+  /* phones: sidebar becomes a horizontal scroller on top */
+  @media (max-width: 768px) {
+    .app { flex-direction: column; }
+    .side { width: auto; flex-direction: row; overflow-x: auto; padding: 8px; align-items: center; }
+    .logo { padding: 0 12px; white-space: nowrap; }
+    .nav { white-space: nowrap; display: flex; align-items: center; }
+    .main { padding: 20px 16px; }
+  }
+}
+
+/* ---- Voter slips (lib/slips/templates.tsx). Real A4 sizes; black on white to save ink. ---- */
+@layer components {
+  .vs-page { width: 210mm; height: 297mm; padding: 8mm; box-sizing: border-box; display: grid; gap: 3mm; background: #fff; color: #000; break-after: page; }
+  .vs-slip { border: 0.4mm solid #000; padding: 3mm; display: flex; flex-direction: column; gap: 1.5mm; overflow: hidden; break-inside: avoid; font-size: 11.5pt; line-height: 1.4; min-height: 0; justify-content: space-between; }
+  .vs-slip.compact { font-size: 10pt; padding: 2.5mm; gap: 1mm; }
+  .vs-center { text-align: center; }
+  .vs-big { font-size: 1.1em; }
+  .vs-mid { display: flex; gap: 2.5mm; align-items: flex-start; }
+  .vs-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .vs-photo { width: 24mm; height: 29mm; object-fit: cover; border: 0.3mm solid #000; flex: none; }
+  .vs-symbol { width: 20mm; height: 20mm; object-fit: contain; flex: none; }
+  .compact .vs-photo { width: 17mm; height: 20mm; }
+  .compact .vs-symbol { width: 14mm; height: 14mm; }
+  .vs-nowrap { white-space: nowrap; }
+  .vs-ph { border: 0.3mm dashed #888; }
+  .vs-cand { border-top: 0.3mm dashed #000; padding-top: 1.5mm; display: flex; gap: 2.5mm; align-items: center; }
+  .vs-grow { flex: 1; min-width: 0; }
+  .vs-foot { margin-top: auto; font-size: 0.85em; }
+}
+
+/* ---- Export print view (/export/[id]) ---- */
+@layer components {
+  .print-sheets { display: flex; flex-direction: column; gap: 16px; overflow-x: auto; }
+  .print-sheets .vs-page { box-shadow: 0 1px 6px rgba(0, 0, 0, 0.15); flex: none; }
+}
+
+/* Sheets are full 210×297 mm with their own 8 mm padding, so the page margin is 0. */
+@media print {
+  @page { size: A4; margin: 0; }
+  html, body { background: #fff !important; }
+  .side, .no-print { display: none !important; }
+  .app, .main { display: block !important; padding: 0 !important; margin: 0 !important; min-height: 0 !important; }
+  .print-sheets { display: block; gap: 0; overflow: visible; }
+  .print-sheets .vs-page { box-shadow: none; }
+  .print-sheets .vs-page:last-child { break-after: auto; }
 }

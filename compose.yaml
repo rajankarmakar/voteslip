@@ -1,0 +1,50 @@
+# Local development stack. Everything binds to 127.0.0.1; credentials are local-only.
+# Production: managed Postgres, Cloudflare R2 (storage) and Upstash (rate limits).
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5434:5432"
+    environment:
+      POSTGRES_USER: voteslip_owner
+      POSTGRES_PASSWORD: local_dev_only_owner
+      POSTGRES_DB: voteslip
+    volumes:
+      - voteslip_pg:/var/lib/postgresql
+      - ./db/docker-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voteslip_owner -d voteslip"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # S3-compatible stand-in for Cloudflare R2 (same SDK code path).
+  storage:
+    image: chrislusf/seaweedfs:4.56
+    restart: unless-stopped
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -master.volumeSizeLimitMB=64 -volume.max=20
+    ports:
+      - "127.0.0.1:9100:8333"
+    volumes:
+      - voteslip_storage:/data
+      - ./db/storage/s3.json:/etc/seaweedfs/s3.json:ro
+
+  # Redis + Upstash-compatible REST proxy, so @upstash/ratelimit runs locally unchanged.
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+  redis-http:
+    image: hiett/serverless-redis-http:latest
+    restart: unless-stopped
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: local_dev_only_upstash_token
+      SRH_CONNECTION_STRING: redis://redis:6379
+    ports:
+      - "127.0.0.1:8079:80"
+    depends_on: [redis]
+
+volumes:
+  voteslip_pg:
+  voteslip_storage:

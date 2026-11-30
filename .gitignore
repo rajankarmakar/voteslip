@@ -42,3 +42,8 @@ next-env.d.ts
 
 # allow env template
 !.env.example
+
+# self-hosted vendor assets (scripts/copy-assets.ts)
+/public/pdfjs/
+/public/tesseract/
+/.cache/
