@@ -33,6 +33,8 @@ export const userSettings = pgTable("user_settings", {
     .default("four_per_page"),
   ocrLang: text("ocr_lang", { enum: ["ben", "ben+eng"] }).notNull().default("ben"),
   retentionDays: integer("retention_days").notNull().default(90),
+  slipCandidateId: uuid("slip_candidate_id"),
+  slipFormatId: uuid("slip_format_id"),
   updatedAt: updatedAt(),
 });
 
