@@ -53,7 +53,12 @@ jobs:
       - name: Tests (unit, integration, security gate #2 #3 #4 #5 #6 #8 #10 #11 #12 #15 #16)
         run: bun test
 
-      - name: Dependency audit (#13)
+      # Full report at every level so moderate/low findings stay visible;
+      # only high/critical fail the build (spec §15 #13).
+      - name: Dependency audit, full report
+        run: bun audit || echo "::warning::bun audit found low/moderate advisories; see the log above"
+
+      - name: Dependency audit gate (#13, high/critical)
         run: bun audit --audit-level=high
 
       - name: Production build

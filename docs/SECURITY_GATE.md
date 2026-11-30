@@ -25,5 +25,6 @@ Run locally: `bun test`, then `bun run gate:http http://localhost:3000` (add `--
 | 18 | OWASP ZAP baseline | **Manual** against staging | — |
 
 ## Advisory check (#13), last done 2026-11-30
+- `bun audit`: no vulnerabilities at any level. The one moderate finding (GHSA-67mh-4wv8-2f99, old `esbuild` dev server, pulled in by the unused `drizzle-kit`) was removed with `drizzle-kit`. Migrations are hand-written SQL (`scripts/migrate.ts`).
 - `next@16.4.6`: every published Next.js advisory is fixed in ≤ 16.4.5 (latest: 16.4.5 security release, 2026-11-03).
 - `react`/`react-dom` bumped to **19.3.1**, the patched release for GHSA-xqc2-xf4c-x3h3 (RSC RCE). That advisory names `react-server-dom-*`, which Next ships compiled. Next 16.4.1 shipped its side (GHSA-673q-mjm6-r5xr) the same day. The app does not use `use cache`.
