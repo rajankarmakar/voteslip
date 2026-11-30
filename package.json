@@ -12,7 +12,9 @@
     "audit": "bun audit --audit-level=high",
     "check": "bun run typecheck && bun run lint && bun run build",
     "db:migrate": "bun scripts/migrate.ts",
-    "db:app-user": "bun scripts/set-app-user-password.ts"
+    "db:app-user": "bun scripts/set-app-user-password.ts",
+    "db:setup": "bun scripts/db-setup.ts",
+    "db:down": "docker compose stop db"
   },
   "dependencies": {
     "@clerk/localizations": "^4.28.0",

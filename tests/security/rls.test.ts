@@ -1,6 +1,7 @@
 // Spec §15 tests #3 and #4 (+ append-only audit, read-only geo, withUser).
 // Needs a THROWAWAY database: TEST_DATABASE_URL_MIGRATE=postgres://owner@host/db_test
-// Never point this at production: it sets the app_user password.
+// (`bun run db:setup` sets this up locally). If TEST_DATABASE_URL (app_user) is
+// not given, the test sets a random app_user password: never run that against production.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import postgres from "postgres";
 import { migrate } from "../../scripts/migrate";
@@ -25,12 +26,16 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
   beforeAll(async () => {
     await migrate(ownerUrl!, () => {});
     owner = postgres(ownerUrl!, { max: 1, onnotice: () => {} });
-    const pw = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
-    await owner.unsafe(`alter role app_user with password '${pw}'`);
-    const u = new URL(ownerUrl!);
-    u.username = "app_user";
-    u.password = pw;
-    appUrl = u.toString();
+    if (process.env.TEST_DATABASE_URL) {
+      appUrl = process.env.TEST_DATABASE_URL;
+    } else {
+      const pw = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
+      await owner.unsafe(`alter role app_user with password '${pw}'`);
+      const u = new URL(ownerUrl!);
+      u.username = "app_user";
+      u.password = pw;
+      appUrl = u.toString();
+    }
     app = postgres(appUrl, { max: 2, onnotice: () => {} });
 
     // reset both test tenants through app_user (RLS limits each delete to that user's rows)

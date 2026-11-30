@@ -14,14 +14,26 @@ cp .env.example .env.local   # fill in keys
 bun dev
 ```
 
-## Database (Neon)
+## Database
 
-1. Put the **owner** connection string in `.env.local` as `DATABASE_URL_MIGRATE` (local only, never in Vercel).
-2. `bun run db:migrate` — creates tables, the `app_user` role (NOBYPASSRLS) and row-level security.
-3. `bun run db:app-user` — sets a random `app_user` password and prints the pooled `DATABASE_URL` to paste into `.env.local`.
+Two connection strings, two roles:
 
-The app only ever connects as `app_user`, and only through `withUser()` in `lib/db/tenant.ts`.
+| Variable | Role | Used by |
+|---|---|---|
+| `DATABASE_URL` | `app_user` (cannot bypass row-level security) | the running app |
+| `DATABASE_URL_MIGRATE` | owner/admin | `bun run db:migrate` only, never deployed |
 
-RLS tests run against a throwaway database: `TEST_DATABASE_URL_MIGRATE=postgres://owner@localhost/voteslip_test bun test`.
+**Local (Docker, no account needed):**
+
+```bash
+bun run db:setup   # starts Postgres on 127.0.0.1:5434, migrates dev + test DBs, fills .env.local
+bun test           # includes the RLS isolation tests
+bun run db:down    # stop the container
+```
+
+**Hosted Postgres (any provider, later):** put the owner URL in `DATABASE_URL_MIGRATE`, run
+`bun run db:migrate`, then `bun run db:app-user` and paste the printed URL as `DATABASE_URL`.
+
+The app only ever touches data through `withUser()` in `lib/db/tenant.ts`.
 
 Checks: `bun run check` (typecheck + lint + build), `bun test`, `bun run audit`.

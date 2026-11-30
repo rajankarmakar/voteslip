@@ -1,0 +1,23 @@
+# Local development database. Production uses any managed Postgres (see README).
+# Bound to 127.0.0.1 only. The password below is for this local container only.
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5434:5432"
+    environment:
+      POSTGRES_USER: voteslip_owner
+      POSTGRES_PASSWORD: local_dev_only_owner
+      POSTGRES_DB: voteslip
+    volumes:
+      - voteslip_pg:/var/lib/postgresql
+      - ./db/docker-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voteslip_owner -d voteslip"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  voteslip_pg:
