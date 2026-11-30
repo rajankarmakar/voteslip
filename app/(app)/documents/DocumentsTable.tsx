@@ -68,7 +68,8 @@ export function DocumentsTable({ rows, digits }: { rows: DocumentRow[]; digits: 
 
   return (
     <>
-      <div className="mb-3 flex min-h-11 flex-wrap items-center gap-3" aria-live="polite">
+      {/* Only takes space while something is selected or a result is shown (no empty gap). */}
+      <div className={selected.size > 0 || message ? "mb-3 flex min-h-11 flex-wrap items-center gap-3" : "sr-only"} aria-live="polite">
         {selected.size > 0 && (
           <>
             <span className="font-semibold">{n(selected.size)} টি নির্বাচিত</span>
