@@ -4,6 +4,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 let search = "ward=2&q=%E0%A6%95&page=3&size=10";
 mock.module("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("notFound");
+  },
+  redirect: () => {
+    throw new Error("redirect");
+  },
   usePathname: () => "/documents",
   useRouter: () => ({ replace: () => {} }),
   useSearchParams: () => new URLSearchParams(search),

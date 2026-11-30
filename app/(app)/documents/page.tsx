@@ -3,12 +3,11 @@ import { Pagination } from "@/components/Pagination";
 import { requireUserOrNotFound } from "@/lib/auth";
 import { listDocuments, listWards } from "@/lib/data/documents";
 import { getSettings } from "@/lib/data/settings";
-import { DOC_STATUS_LABEL, GENDER_LABEL } from "@/lib/labels";
-import { fmtDigits, fmtNumber } from "@/lib/text";
+import { DOC_STATUS_LABEL } from "@/lib/labels";
+import { fmtDigits } from "@/lib/text";
 import { DOC_STATUSES, parseDocumentFilters } from "@/lib/validation/documents";
-import { documentHref } from "@/lib/links";
 import { parsePaging } from "@/lib/pagination";
-import { DeleteButton } from "./DeleteButton";
+import { DocumentsTable } from "./DocumentsTable";
 
 // Design: design/screens/09-documents.html
 export default async function DocumentsPage({ searchParams }: PageProps<"/documents">) {
@@ -21,7 +20,6 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
     listWards(userId),
     getSettings(userId),
   ]);
-  const n = (v: number) => fmtNumber(v, settings.digits);
   const ward = (w: number) => fmtDigits(String(w).padStart(2, "0"), settings.digits);
 
   return (
@@ -98,57 +96,8 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
             </Link>
           </div>
         ) : (
-          <div className="tbl">
-            <table>
-              <thead>
-                <tr>
-                  <th>ফাইল</th>
-                  <th>ওয়ার্ড</th>
-                  <th>এলাকা</th>
-                  <th>লিঙ্গ</th>
-                  <th>পাতা</th>
-                  <th>ভোটার</th>
-                  <th>অবস্থা</th>
-                  <th>
-                    <span className="sr-only">কাজ</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((d) => {
-                  const st = DOC_STATUS_LABEL[d.status];
-                  const label = d.fileName || d.areaName || "তালিকা";
-                  // Uploaded lists go to OCR; processed lists go to review. Incomplete uploads can only be deleted.
-                  const view = documentHref(d.id, d.status);
-                  return (
-                    <tr key={d.id}>
-                      <td className="max-w-64 truncate" title={d.fileName ?? undefined}>
-                        {d.fileName || "—"}
-                      </td>
-                      <td>{d.wardNo == null ? "—" : ward(d.wardNo)}</td>
-                      <td>{d.areaName || "—"}</td>
-                      <td>{GENDER_LABEL[d.gender]}</td>
-                      <td>{d.pageCount == null ? "—" : n(d.pageCount)}</td>
-                      <td>{n(d.voterCount)}</td>
-                      <td>
-                        <span className={st.warn ? "tag w" : "tag"}>{st.text}</span>
-                      </td>
-                      <td className="whitespace-nowrap">
-                        <span className="inline-flex gap-2">
-                          {view && (
-                            <Link className="btn o" href={view}>
-                              দেখুন
-                            </Link>
-                          )}
-                          <DeleteButton id={d.id} label={label} />
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          // Remount on new rows (page, filters, after a delete) so a selection never carries over.
+          <DocumentsTable key={rows.map((r) => r.id).join(",")} rows={rows} digits={settings.digits} />
         )}
       </div>
     </>
