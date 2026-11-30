@@ -111,3 +111,23 @@ body {
   .print-sheets .vs-page { box-shadow: none; }
   .print-sheets .vs-page:last-child { break-after: auto; }
 }
+
+/* ---- Press report (/press, /press/print) ---- */
+@layer components {
+  .press-table { width: 100%; border-collapse: collapse; }
+  .press-table th, .press-table td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--color-border); font-size: 14px; }
+  .press-table thead th { color: var(--color-muted); font-weight: 600; }
+  .press-table tfoot th { font-weight: 700; border-top: 2px solid var(--color-ink); }
+  .press-sheet { display: block; font-size: 11pt; line-height: 1.5; }
+  .press-sheet .press-table th, .press-sheet .press-table td { border-bottom: 0.3mm solid #000; color: #000; font-size: 11pt; padding: 2mm 3mm; }
+  .press-sheet .press-table tfoot th { border-top: 0.6mm solid #000; }
+  .press-head { display: flex; gap: 5mm; align-items: center; border-bottom: 0.5mm solid #000; padding-bottom: 4mm; }
+  .press-logo { width: 28mm; height: 20mm; object-fit: contain; }
+  .press-company { font-size: 16pt; font-weight: 700; }
+  .press-title { font-size: 18pt; font-weight: 700; text-align: center; margin: 6mm 0 4mm; }
+  .press-meta { display: grid; grid-template-columns: 28mm 1fr; gap: 1mm 4mm; margin: 0 0 6mm; }
+  .press-meta dt { font-weight: 600; }
+  .press-meta dd { margin: 0; overflow-wrap: anywhere; }
+  .press-total { font-size: 13pt; font-weight: 700; margin-top: 6mm; }
+  .press-note { font-size: 9pt; margin-top: 2mm; }
+}

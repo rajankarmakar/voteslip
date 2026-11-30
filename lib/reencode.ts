@@ -6,7 +6,7 @@ import { MAX_IMAGE_BYTES, sniff } from "@/lib/files";
 /** Inputs larger than this are refused before decoding (phone photos are ~3–12 MB). */
 export const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
 
-export const IMAGE_MAX_SIDE = { photo: 800, symbol: 600 } as const;
+export const IMAGE_MAX_SIDE = { photo: 800, symbol: 600, logo: 600 } as const;
 
 export type ReencodeError = "unsupported" | "too_large" | "decode_failed";
 

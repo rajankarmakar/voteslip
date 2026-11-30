@@ -48,15 +48,16 @@ export type PdfUploadInit = z.infer<typeof pdfUploadInitSchema>;
 
 export const uploadCompleteSchema = z.object({ documentId: z.uuid() }).strict();
 
-/** POST /api/uploads/init for a candidate photo or symbol (re-encoded in the browser). */
-export const imageUploadInitSchema = z
-  .object({
-    kind: z.enum(["photo", "symbol"]),
-    candidateId: z.uuid(),
-    contentType: z.enum(["image/jpeg", "image/webp"]),
-    size: z.number().int().positive().max(MAX_IMAGE_BYTES),
-  })
-  .strict();
+const imageFile = {
+  contentType: z.enum(["image/jpeg", "image/webp"]),
+  size: z.number().int().positive().max(MAX_IMAGE_BYTES),
+};
+
+/** POST /api/uploads/init for a candidate photo/symbol or the company logo (re-encoded in the browser). */
+export const imageUploadInitSchema = z.union([
+  z.object({ kind: z.enum(["photo", "symbol"]), candidateId: z.uuid(), ...imageFile }).strict(),
+  z.object({ kind: z.literal("logo"), ...imageFile }).strict(),
+]);
 
 export type ImageUploadInit = z.infer<typeof imageUploadInitSchema>;
 
