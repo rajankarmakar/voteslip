@@ -15,7 +15,7 @@ alter table slip_formats
 
 update slip_formats set
   line1 = coalesce(header1, 'বিসমিল্লাহির রাহমানির রাহিম'),
-  line2 = coalesce(header2, 'আসন ০১ নং ইউনিয়ন পরিষদ নির্বাচনে'),
+  line2 = coalesce(header2, 'আসন্ন ০১ নং ইউনিয়ন পরিষদ নির্বাচনে'),
   post_title = 'চেয়ারম্যান',
   candidacy = 'পদপ্রার্থী (স্বতন্ত্র)',
   slogan = E'মাদক,\nসন্ত্রাস, চাঁদাবাজ ও\nসন্ত্রাস মুক্ত সমাজ গড়তে',

@@ -3,7 +3,7 @@
 
 export const POSTER_FIELDS = [
   { key: "line1", label: "উপরের লাইন", max: 80, default: "বিসমিল্লাহির রাহমানির রাহিম" },
-  { key: "line2", label: "নির্বাচনের লাইন", max: 100, default: "আসন ০১ নং ইউনিয়ন পরিষদ নির্বাচনে" },
+  { key: "line2", label: "নির্বাচনের লাইন", max: 100, default: "আসন্ন ০১ নং ইউনিয়ন পরিষদ নির্বাচনে" },
   { key: "postTitle", label: "পদের নাম (বড় লেখা)", max: 40, default: "চেয়ারম্যান" },
   {
     key: "candidacy",
