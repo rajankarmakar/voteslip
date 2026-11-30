@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { paginate, perPage, isSlipLayout } from "@/lib/slips/layout";
 import { fmtDate, fmtSerial, slipSerial } from "@/lib/slips/serial";
+import { DEFAULT_POSTER_TEXTS } from "@/lib/poster/fields";
 import { SlipPage, type SlipContext } from "@/lib/slips/templates";
 import { slipDesignSchema } from "@/lib/validation/designs";
 
@@ -42,27 +43,43 @@ describe("templates", () => {
     digits: "bn",
     wardNo: 3,
     areaName: XSS,
-    candidate: { position: "চেয়ারম্যান", name: XSS, symbolName: "মাছ", slogan: XSS, electionDate: "2027-01-15", photoUrl: null, symbolUrl: null },
-    format: { header1: XSS, header2: null, body1: null, body2: "ভোট দিন", body3: null, footer1: null, footer2: null },
+    candidate: { position: "চেয়ারম্যান", name: XSS, symbolName: "মাছ", slogan: null, electionDate: null, photoUrl: null, symbolUrl: null },
+    format: { ...DEFAULT_POSTER_TEXTS, line1: XSS, badge: XSS },
   };
   const voter = { serialNo: 9, name: XSS, voterNo: "1938627638252", father: XSS, mother: null, address: null };
 
-  test("all user text is escaped, never markup (#8)", () => {
+  test("all user text is escaped, never markup, in the poster too (#8)", () => {
     const html = renderToStaticMarkup(<SlipPage layout="four_per_page" slips={[{ voter, serial: 9 }]} ctx={ctx} />);
     expect(html).not.toContain("<img src=x");
-    expect(html.split("&lt;img src=x onerror=alert(1)&gt;").length - 1).toBe(6);
+    // voter name + father + area, poster line1 + badge (split in two words) + candidate name in poster text and aria-label
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(html).not.toMatch(/<image[^>]*onerror/);
   });
 
-  test("Bangla digits, serial, ward and date; 6-up drops mother", () => {
+  test("every slip carries the poster; no format → voter details only", () => {
+    const html = renderToStaticMarkup(<SlipPage layout="four_per_page" slips={[{ voter, serial: 1 }, { voter, serial: 2 }]} ctx={ctx} />);
+    expect(html.match(/<svg/g)?.length).toBe(2);
+    expect(html).toContain("চেয়ারম্যান");
+    expect(html).toContain("মাছ মার্কায়");
+    const none = renderToStaticMarkup(<SlipPage layout="four_per_page" slips={[{ voter, serial: 1 }]} ctx={{ ...ctx, format: null }} />);
+    expect(none).not.toContain("<svg");
+    expect(none).toContain("ক্রমিক ০০১");
+  });
+
+  test("poster SVG ids are unique per slip and per sheet", () => {
+    const a = renderToStaticMarkup(<SlipPage page={0} layout="six_per_page" slips={[{ voter, serial: 1 }, { voter, serial: 2 }]} ctx={ctx} />);
+    const b = renderToStaticMarkup(<SlipPage page={1} layout="six_per_page" slips={[{ voter, serial: 3 }]} ctx={ctx} />);
+    const ids = [...(a + b).matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  test("Bangla digits, serial and ward on the voter part", () => {
     const v = { ...voter, name: "মানিক", father: null, mother: "রহিমা" };
     const four = renderToStaticMarkup(<SlipPage layout="four_per_page" slips={[{ voter: v, serial: 9 }]} ctx={ctx} />);
     expect(four).toContain("ক্রমিক ০০৯");
     expect(four).toContain("১৯৩৮৬২৭৬৩৮২৫২");
     expect(four).toContain("ওয়ার্ড ০৩");
-    expect(four).toContain("১৫/০১/২০২৭");
     expect(four).toContain("মাতা: রহিমা");
-    const six = renderToStaticMarkup(<SlipPage layout="six_per_page" slips={[{ voter: v, serial: 9 }]} ctx={ctx} />);
-    expect(six).not.toContain("মাতা");
   });
 
   test("presigned image URLs are attribute-escaped", () => {

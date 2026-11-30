@@ -1,12 +1,13 @@
-// Slip formats against the test DB (spec §15 #2, #8).
+// Slip formats (= poster texts) against the test DB (spec §15 #2, #8).
 import { beforeAll, describe, expect, test } from "bun:test";
+import { DEFAULT_POSTER_TEXTS } from "@/lib/poster/fields";
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("slip formats", () => {
   const A = "user_fmt_A";
   const B = "user_fmt_B";
   let f: typeof import("@/lib/data/formats");
   const XSS = "<img src=x onerror=alert(1)>";
-  const empty = { header1: null, header2: null, body1: null, body2: null, body3: null, footer1: null, footer2: null };
+  const empty = { line1: null, line2: null, postTitle: null, candidacy: null, slogan: null, symbolLeft: null, symbolRight: null, badge: null, callToAction: null, footer: null };
 
   beforeAll(async () => {
     f = await import("@/lib/data/formats");
@@ -15,12 +16,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("slip formats", () => {
     for (const u of [A, B]) await tenant.withUser(u, (tx) => tx.delete(s.slipFormats));
   });
 
-  test("create, read back, update (done-when: saved)", async () => {
-    const id = (await f.saveFormat(A, { ...empty, name: "ইউপি ২০২৭", header1: "বিসমিল্লাহির রহমানির রাহিম", body2: XSS, isActive: true }))!;
-    expect(await f.getFormat(A, id)).toMatchObject({ name: "ইউপি ২০২৭", header1: "বিসমিল্লাহির রহমানির রাহিম", body2: XSS, isActive: true });
+  test("create with the poster's default texts, read back, update (done-when: saved)", async () => {
+    const id = (await f.saveFormat(A, { ...DEFAULT_POSTER_TEXTS, name: "ইউপি ২০২৭", isActive: true }))!;
+    const got = (await f.getFormat(A, id))!;
+    expect(got).toMatchObject({ name: "ইউপি ২০২৭", isActive: true, ...DEFAULT_POSTER_TEXTS });
+    expect(got.slogan).toBe("মাদক,\nসন্ত্রাস, চাঁদাবাজ ও\nসন্ত্রাস মুক্ত সমাজ গড়তে"); // line breaks kept
 
-    expect(await f.saveFormat(A, { ...empty, id, name: "নতুন", footer1: "প্রচারে", isActive: false })).toBe(id);
-    expect(await f.getFormat(A, id)).toMatchObject({ name: "নতুন", header1: null, body2: null, footer1: "প্রচারে", isActive: false });
+    expect(await f.saveFormat(A, { ...empty, id, name: "নতুন", postTitle: "মেম্বার", callToAction: XSS, isActive: false })).toBe(id);
+    expect(await f.getFormat(A, id)).toMatchObject({ name: "নতুন", line1: null, postTitle: "মেম্বার", callToAction: XSS, isActive: false });
   });
 
   test("activeOnly lists only active formats", async () => {

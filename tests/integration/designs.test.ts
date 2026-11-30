@@ -7,7 +7,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("slip design", () => {
   let d: typeof import("@/lib/data/designs");
   let cd: typeof import("@/lib/data/candidates");
   let fm: typeof import("@/lib/data/formats");
-  const noText = { header1: null, header2: null, body1: null, body2: null, body3: null, footer1: null, footer2: null };
+  const noText = { line1: null, line2: null, postTitle: null, candidacy: null, slogan: null, symbolLeft: null, symbolRight: null, badge: null, callToAction: null, footer: null };
   const cand = { position: "চেয়ারম্যান", name: "ক", symbolName: null, slogan: null, electionDate: null };
 
   beforeAll(async () => {

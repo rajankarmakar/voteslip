@@ -29,13 +29,16 @@ export async function getFormat(userId: string, id: string): Promise<FormatView 
         id: slipFormats.id,
         name: slipFormats.name,
         isActive: slipFormats.isActive,
-        header1: slipFormats.header1,
-        header2: slipFormats.header2,
-        body1: slipFormats.body1,
-        body2: slipFormats.body2,
-        body3: slipFormats.body3,
-        footer1: slipFormats.footer1,
-        footer2: slipFormats.footer2,
+        line1: slipFormats.line1,
+        line2: slipFormats.line2,
+        postTitle: slipFormats.postTitle,
+        candidacy: slipFormats.candidacy,
+        slogan: slipFormats.slogan,
+        symbolLeft: slipFormats.symbolLeft,
+        symbolRight: slipFormats.symbolRight,
+        badge: slipFormats.badge,
+        callToAction: slipFormats.callToAction,
+        footer: slipFormats.footer,
       })
       .from(slipFormats)
       .where(and(eq(slipFormats.id, id), eq(slipFormats.ownerId, userId)))

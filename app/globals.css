@@ -90,24 +90,19 @@ body {
   }
 }
 
-/* ---- Voter slips (lib/slips/templates.tsx). Real A4 sizes; black on white to save ink. ---- */
+/* ---- Voter slips (lib/slips/templates.tsx). Real A4 sizes. Poster on top, voter details below. ---- */
 @layer components {
   .vs-page { width: 210mm; height: 297mm; padding: 8mm; box-sizing: border-box; display: grid; gap: 3mm; background: #fff; color: #000; break-after: page; }
-  .vs-slip { border: 0.4mm solid #000; padding: 3mm; display: flex; flex-direction: column; gap: 1.5mm; overflow: hidden; break-inside: avoid; font-size: 11.5pt; line-height: 1.4; min-height: 0; justify-content: space-between; }
-  .vs-slip.compact { font-size: 10pt; padding: 2.5mm; gap: 1mm; }
-  .vs-center { text-align: center; }
-  .vs-big { font-size: 1.1em; }
-  .vs-mid { display: flex; gap: 2.5mm; align-items: flex-start; }
-  .vs-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .vs-photo { width: 24mm; height: 29mm; object-fit: cover; border: 0.3mm solid #000; flex: none; }
-  .vs-symbol { width: 20mm; height: 20mm; object-fit: contain; flex: none; }
-  .compact .vs-photo { width: 17mm; height: 20mm; }
-  .compact .vs-symbol { width: 14mm; height: 14mm; }
+  .vs-slip { border: 0.4mm solid #000; padding: 2.5mm; display: flex; flex-direction: column; gap: 2mm; overflow: hidden; break-inside: avoid; font-size: 11pt; line-height: 1.35; min-height: 0; font-family: var(--font-hind-siliguri), sans-serif; }
+  .vs-poster { width: 100%; flex: none; }
+  .vs-voter { overflow-wrap: anywhere; }
+  .vs-voter-name { display: block; font-size: 1.1em; }
+  .vs-slip.compact { font-size: 8.5pt; line-height: 1.3; padding: 2mm; gap: 1.5mm; }
+  /* 6 per page: a smaller poster (same drawing, scaled) leaves room for the details below. */
+  .compact .vs-poster { width: 68mm; align-self: center; }
+  .compact .vs-voter { display: grid; grid-template-columns: 1fr 1fr; column-gap: 3mm; }
+  .compact .vs-voter-name { grid-column: 1 / -1; }
   .vs-nowrap { white-space: nowrap; }
-  .vs-ph { border: 0.3mm dashed #888; }
-  .vs-cand { border-top: 0.3mm dashed #000; padding-top: 1.5mm; display: flex; gap: 2.5mm; align-items: center; }
-  .vs-grow { flex: 1; min-width: 0; }
-  .vs-foot { margin-top: auto; font-size: 0.85em; }
 }
 
 /* ---- Export print view (/export/[id]) ---- */
@@ -154,3 +149,10 @@ body {
   .pg.on { background: var(--color-primary); border-color: var(--color-primary); color: #fff; font-weight: 600; }
   .pg.off { color: var(--color-muted); opacity: 0.6; }
 }
+
+/* ---- Full-page poster (/formats/print) ---- */
+@layer components {
+  .poster-sheet { display: flex; align-items: center; justify-content: center; }
+}
+/* The poster's greys are part of the design: print them even if "Background graphics" is off. */
+.vs-poster svg, .poster-sheet svg { print-color-adjust: exact; -webkit-print-color-adjust: exact; }

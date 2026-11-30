@@ -49,7 +49,7 @@ describe.skipIf(!ready)("security gate #2: user B with user A's ids", () => {
     const img = (await up.createImageUpload(A, { kind: "photo", candidateId: ids.candidate, contentType: "image/jpeg", size: jpeg.length }))!;
     await fetch(img.uploadUrl, { method: "PUT", body: new Blob([jpeg]), headers: img.headers });
     ids.pendingImage = img.uploadId;
-    ids.format = (await fm.saveFormat(A, { name: "A", header1: XSS, header2: null, body1: null, body2: null, body3: null, footer1: null, footer2: null, isActive: true }))!;
+    ids.format = (await fm.saveFormat(A, { name: "A", line1: XSS, line2: null, postTitle: null, candidacy: null, slogan: null, symbolLeft: null, symbolRight: null, badge: null, callToAction: null, footer: null, isActive: true }))!;
     ids.export = (await ex.createExport(A, { ...filters, layout: "four_per_page" }, { candidateId: ids.candidate, formatId: ids.format }))!.id;
 
     snapshot = async () => ({
@@ -103,7 +103,7 @@ describe.skipIf(!ready)("security gate #2: user B with user A's ids", () => {
 
     // formats, designs, export
     expect(await fm.getFormat(B, ids.format)).toBeUndefined();
-    expect(await fm.saveFormat(B, { id: ids.format, name: "hacked", header1: null, header2: null, body1: null, body2: null, body3: null, footer1: null, footer2: null, isActive: true })).toBeNull();
+    expect(await fm.saveFormat(B, { id: ids.format, name: "hacked", line1: null, line2: null, postTitle: null, candidacy: null, slogan: null, symbolLeft: null, symbolRight: null, badge: null, callToAction: null, footer: null, isActive: true })).toBeNull();
     expect(await fm.deleteFormat(B, ids.format)).toBe(false);
     expect(await ds.saveSlipDesign(B, { layout: "four_per_page", candidateId: ids.candidate, formatId: null })).toBe(false);
     expect(await ds.saveSlipDesign(B, { layout: "four_per_page", candidateId: null, formatId: ids.format })).toBe(false);
@@ -131,6 +131,6 @@ describe.skipIf(!ready)("security gate #2: user B with user A's ids", () => {
     expect([row.name, row.address]).toEqual([XSS, XSS]);
     const c = (await cd.getCandidate(A, ids.candidate))!;
     expect([c.name, c.slogan]).toEqual([XSS, XSS]);
-    expect((await fm.getFormat(A, ids.format))!.header1).toBe(XSS);
+    expect((await fm.getFormat(A, ids.format))!.line1).toBe(XSS);
   });
 });

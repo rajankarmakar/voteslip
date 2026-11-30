@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUserOrNotFound } from "@/lib/auth";
+import { getPosterCandidate } from "@/lib/data/designs";
 import { getFormat, listFormats } from "@/lib/data/formats";
 import { formatIdSchema } from "@/lib/validation/formats";
 import { FormatForm } from "./FormatForm";
 
-// Design: design/screens/10-formats.html
+// Design: design/screens/10-formats.html, preview = the client's campaign poster (components/Poster.tsx).
 // ?id=<uuid> edits that format, ?new=1 starts a blank one, otherwise the latest is shown.
 export default async function FormatsPage({ searchParams }: PageProps<"/formats">) {
   const userId = await requireUserOrNotFound();
   const sp = await searchParams;
-  const list = await listFormats(userId);
+  const [list, candidate] = await Promise.all([listFormats(userId), getPosterCandidate(userId)]);
 
   let selectedId: string | undefined;
   if (typeof sp.id === "string") {
@@ -27,7 +28,7 @@ export default async function FormatsPage({ searchParams }: PageProps<"/formats"
     <>
       <div>
         <h1>ফরম্যাট সেটআপ</h1>
-        <p className="sub">স্লিপের হেডার, বডি ও ফুটারের লেখা ঠিক করুন</p>
+        <p className="sub">পোস্টারের লেখা ঠিক করুন। স্লিপে ও পোস্টার প্রিন্টে এই ডিজাইন হুবহু ছাপা হবে।</p>
       </div>
 
       {list.length > 0 && (
@@ -49,7 +50,7 @@ export default async function FormatsPage({ searchParams }: PageProps<"/formats"
         </nav>
       )}
 
-      <FormatForm key={format?.id ?? "new"} format={format ?? null} saved={sp.saved === "1"} />
+      <FormatForm key={format?.id ?? "new"} format={format ?? null} saved={sp.saved === "1"} candidate={candidate} />
     </>
   );
 }
