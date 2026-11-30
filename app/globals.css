@@ -156,3 +156,12 @@ body {
 }
 /* The poster's greys are part of the design: print them even if "Background graphics" is off. */
 .vs-poster svg, .poster-sheet svg { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+
+/* ---- Segmented switch (format preview: সাদা-কালো / রঙিন) ---- */
+@layer components {
+  .seg { display: inline-flex; border: 1px solid var(--color-primary); border-radius: 8px; overflow: hidden; }
+  .seg-opt { min-height: 36px; padding: 6px 14px; font-size: 14px; color: var(--color-primary); background: #fff; cursor: pointer; display: inline-flex; align-items: center; }
+  .seg-opt + .seg-opt { border-left: 1px solid var(--color-primary); }
+  .seg-opt.on { background: var(--color-primary); color: #fff; font-weight: 600; }
+  .seg-opt:focus-within { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+}

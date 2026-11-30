@@ -102,3 +102,28 @@ describe("slipDesignSchema", () => {
     expect(slipDesignSchema.safeParse({ layout: "four_per_page", ownerId: "u" }).success).toBe(false);
   });
 });
+
+describe("poster image colour", () => {
+  const texts = DEFAULT_POSTER_TEXTS;
+  const imagesWithFilter = (html: string) => [...html.matchAll(/<image [^>]*>/g)].filter((m) => m[0].includes("filter=")).length;
+
+  test("black & white (default) greys the photo and symbol; colour leaves them as uploaded", async () => {
+    const { Poster } = await import("@/components/Poster");
+    const bw = renderToStaticMarkup(<Poster texts={texts} name="ক" photoUrl="p.jpg" symbolUrl="s.jpg" uid="a" />);
+    expect(imagesWithFilter(bw)).toBe(2);
+    const color = renderToStaticMarkup(<Poster texts={texts} name="ক" photoUrl="p.jpg" symbolUrl="s.jpg" imageColor="color" uid="b" />);
+    expect(imagesWithFilter(color)).toBe(0);
+    expect(color.match(/<image /g)?.length).toBe(2);
+  });
+
+  test("slips follow the format's setting", () => {
+    const ctx: SlipContext = {
+      digits: "bn", wardNo: null, areaName: null,
+      candidate: { position: "x", name: "ক", symbolName: null, slogan: null, electionDate: null, photoUrl: "p.jpg", symbolUrl: "s.jpg" },
+      format: { ...texts, imageColor: "color" },
+    };
+    const voter = { serialNo: 1, name: "খ", voterNo: null, father: null, mother: null, address: null };
+    const html = renderToStaticMarkup(<SlipPage layout="four_per_page" slips={[{ voter, serial: 1 }]} ctx={ctx} />);
+    expect(imagesWithFilter(html)).toBe(0);
+  });
+});

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { POSTER_FIELDS, type PosterField } from "@/lib/poster/fields";
+import { IMAGE_COLORS, POSTER_FIELDS, type PosterField } from "@/lib/poster/fields";
 import { cleanText } from "@/lib/text";
 
 const optional = (max: number) =>
@@ -41,6 +41,7 @@ export const formatSchema = z
     id: z.union([z.uuid(), z.literal("")]).optional(),
     name: z.string().transform(cleanText).pipe(z.string().min(1).max(80)),
     ...posterShape,
+    imageColor: z.enum(IMAGE_COLORS).optional().transform((v) => v ?? "bw"),
     // HTML checkbox: "on" when ticked, absent otherwise.
     isActive: z
       .union([z.literal("on"), z.literal("")])

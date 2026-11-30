@@ -7,7 +7,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("slip formats", () => {
   const B = "user_fmt_B";
   let f: typeof import("@/lib/data/formats");
   const XSS = "<img src=x onerror=alert(1)>";
-  const empty = { line1: null, line2: null, postTitle: null, candidacy: null, slogan: null, symbolLeft: null, symbolRight: null, badge: null, callToAction: null, footer: null };
+  const empty = { line1: null, line2: null, postTitle: null, candidacy: null, slogan: null, symbolLeft: null, symbolRight: null, badge: null, callToAction: null, footer: null, imageColor: "bw" as const };
 
   beforeAll(async () => {
     f = await import("@/lib/data/formats");
@@ -17,9 +17,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("slip formats", () => {
   });
 
   test("create with the poster's default texts, read back, update (done-when: saved)", async () => {
-    const id = (await f.saveFormat(A, { ...DEFAULT_POSTER_TEXTS, name: "ইউপি ২০২৭", isActive: true }))!;
+    const id = (await f.saveFormat(A, { ...DEFAULT_POSTER_TEXTS, name: "ইউপি ২০২৭", imageColor: "color" as const, isActive: true }))!;
     const got = (await f.getFormat(A, id))!;
-    expect(got).toMatchObject({ name: "ইউপি ২০২৭", isActive: true, ...DEFAULT_POSTER_TEXTS });
+    expect(got).toMatchObject({ name: "ইউপি ২০২৭", isActive: true, imageColor: "color", ...DEFAULT_POSTER_TEXTS });
     expect(got.slogan).toBe("মাদক,\nসন্ত্রাস, চাঁদাবাজ ও\nসন্ত্রাস মুক্ত সমাজ গড়তে"); // line breaks kept
 
     expect(await f.saveFormat(A, { ...empty, id, name: "নতুন", postTitle: "মেম্বার", callToAction: XSS, isActive: false })).toBe(id);

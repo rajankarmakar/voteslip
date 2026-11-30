@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Poster } from "@/components/Poster";
 import type { FormatView } from "@/lib/data/formats";
-import { DEFAULT_POSTER_TEXTS, POSTER_FIELDS, type PosterField, type PosterTexts } from "@/lib/poster/fields";
+import { DEFAULT_POSTER_TEXTS, POSTER_FIELDS, type ImageColor, type PosterField, type PosterTexts } from "@/lib/poster/fields";
 import { deleteFormatAction, saveFormatAction, type SaveFormatState } from "./actions";
 
 export type PreviewCandidate = { name: string; photoUrl: string | null; symbolUrl: string | null } | null;
@@ -33,6 +33,7 @@ export function FormatForm({
   );
   const [name, setName] = useState(format?.name ?? "");
   const [isActive, setIsActive] = useState(format?.isActive ?? true);
+  const [imageColor, setImageColor] = useState<ImageColor>(format?.imageColor ?? "bw");
   const [armed, setArmed] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [deleting, startDelete] = useTransition();
@@ -42,7 +43,7 @@ export function FormatForm({
 
   return (
     <div className="row" style={{ alignItems: "flex-start" }}>
-      <form action={action} className="card col flex flex-col gap-3" style={{ flex: 1, minWidth: 320 }}>
+      <form id="format-form" action={action} className="card col flex flex-col gap-3" style={{ flex: 1, minWidth: 320 }}>
         <fieldset className="flex flex-col gap-3" disabled={pending || deleting}>
           <legend className="sr-only">পোস্টারের লেখা</legend>
           {format && <input type="hidden" name="id" value={format.id} />}
@@ -142,6 +143,28 @@ export function FormatForm({
       <div className="card col" style={{ flex: 1.3, minWidth: 360, position: "sticky", top: 16 }}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="!mb-0">প্রিভিউ</h2>
+          {/* Saved with the format (form="format-form"): the slips and the poster print use it too. */}
+          <div role="radiogroup" aria-label="ছবি ও প্রতীকের রং" className="seg">
+            {(
+              [
+                ["bw", "সাদা-কালো"],
+                ["color", "রঙিন"],
+              ] as const
+            ).map(([value, label]) => (
+              <label key={value} className={imageColor === value ? "seg-opt on" : "seg-opt"}>
+                <input
+                  type="radio"
+                  form="format-form"
+                  name="imageColor"
+                  value={value}
+                  checked={imageColor === value}
+                  onChange={() => setImageColor(value)}
+                  className="sr-only"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
           {format && (
             <Link className="btn o" href={`/formats/print?id=${format.id}`}>
               পোস্টার প্রিন্ট
@@ -153,6 +176,7 @@ export function FormatForm({
           name={candidate?.name ?? null}
           photoUrl={candidate?.photoUrl ?? null}
           symbolUrl={candidate?.symbolUrl ?? null}
+          imageColor={imageColor}
           uid="preview"
           className="border border-border"
         />
@@ -160,7 +184,7 @@ export function FormatForm({
           {candidate
             ? `নাম, ছবি ও প্রতীক: ${candidate.name} (প্রার্থী সেটআপ থেকে)। `
             : "প্রার্থী যোগ করলে নমুনা নামের জায়গায় প্রার্থীর নাম, ছবি ও প্রতীক দেখাবে। "}
-          স্লিপে ও প্রিন্টে এই পোস্টারই হুবহু ছাপা হবে।
+          ছবি ও প্রতীকের রং বদলে সংরক্ষণ করলে স্লিপে ও প্রিন্টেও সেই রং ছাপা হবে। স্লিপে ও প্রিন্টে এই পোস্টারই হুবহু ছাপা হবে।
           {!candidate && (
             <>
               {" "}

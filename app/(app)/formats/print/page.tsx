@@ -36,6 +36,7 @@ export default async function PosterPrintPage({ searchParams }: PageProps<"/form
             name={candidate?.name ?? null}
             photoUrl={candidate?.photoUrl ?? null}
             symbolUrl={candidate?.symbolUrl ?? null}
+            imageColor={format.imageColor}
             uid="sheet"
           />
         </section>

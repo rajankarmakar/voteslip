@@ -10,7 +10,7 @@ import { FORMAT_TEXT_FIELDS, formatIdSchema, formatSchema } from "@/lib/validati
 
 export type SaveFormatState = { ok: boolean; message: string } | null;
 
-const FIELDS = ["id", "name", ...FORMAT_TEXT_FIELDS, "isActive"] as const;
+const FIELDS = ["id", "name", ...FORMAT_TEXT_FIELDS, "imageColor", "isActive"] as const;
 
 export async function saveFormatAction(_prev: SaveFormatState, formData: FormData): Promise<SaveFormatState> {
   const userId = await requireUser();

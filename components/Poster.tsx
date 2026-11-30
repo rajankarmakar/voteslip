@@ -4,6 +4,7 @@
 // No hooks: works in server and client components. All user text is React text (escaped).
 import {
   DEFAULT_CANDIDATE_NAME,
+  type ImageColor,
   leadWords,
   sloganLines,
   splitBracket,
@@ -22,6 +23,19 @@ const SHADOW = "#8f8f8f";
 
 const HEAVY = "var(--font-poster), var(--font-hind-siliguri), sans-serif"; // Baloo Da 2
 const BODY = "var(--font-hind-siliguri), sans-serif";
+
+/**
+ * All poster text is drawn this much smaller than the reference measurements, each line
+ * scaled around its own visual centre, for more breathing room between lines.
+ */
+const TEXT_SCALE = 0.93;
+/** Visual centre of a Bangla line, in em above the baseline (matra + body). */
+const V_CENTER = 0.35;
+/** SVG transform that shrinks a line by TEXT_SCALE around its anchor point (x, visual centre). */
+const shrink = (x: number, y: number, size: number) => {
+  const c = size * V_CENTER;
+  return `translate(${x} ${y - c}) scale(${TEXT_SCALE}) translate(0 ${c})`;
+};
 
 // Average advance per grapheme, in em, calibrated in Chrome on the default texts.
 const ADVANCE = { heavy: 0.76, body: 0.73 } as const;
@@ -63,13 +77,13 @@ function Line(props: {
       data-slot={props.slot}
       x={0}
       y={0}
-      transform={`translate(${props.x} ${props.y}) scale(${sx} 1)`}
+      transform={`${shrink(props.x, props.y, props.size)} scale(${sx} 1)`}
       fontSize={props.size}
       fontWeight={props.weight}
       fill={props.fill ?? "#000"}
       textAnchor={props.anchor ?? "middle"}
       style={{ fontFamily: props.font === "heavy" ? HEAVY : BODY }}
-      {...fit([{ text: props.text, size: props.size * sx, font: props.font }], props.maxWidth, sx)}
+      {...fit([{ text: props.text, size: props.size * sx, font: props.font }], props.maxWidth / TEXT_SCALE, sx)}
     >
       {props.text}
     </text>
@@ -83,14 +97,17 @@ export type PosterProps = {
   /** Short-lived presigned URLs; null shows a placeholder. */
   photoUrl: string | null;
   symbolUrl: string | null;
+  /** Photo + symbol: black & white like the reference (default) or in colour. */
+  imageColor?: ImageColor;
   /** Unique per poster on a page (SVG ids for mask/clip/filter). */
   uid: string;
   className?: string;
 };
 
-export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: PosterProps) {
+export function Poster({ texts, name, photoUrl, symbolUrl, imageColor = "bw", uid, className }: PosterProps) {
   const id = (s: string) => `p-${uid}-${s}`;
   const url = (s: string) => `url(#${id(s)})`;
+  const imageFilter = imageColor === "bw" ? url("gray") : undefined;
 
   const [candidacyMain, candidacyTail] = splitBracket(texts.candidacy);
   const [ctaBig, ctaRest] = leadWords(texts.callToAction);
@@ -141,7 +158,7 @@ export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: Pos
             width="430"
             height="410"
             preserveAspectRatio="xMidYMin slice"
-            filter={url("gray")}
+            filter={imageFilter}
           />
         ) : (
           <g fill="#a9a9a9">
@@ -166,10 +183,10 @@ export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: Pos
       {/* Post title with its grey drop shadow */}
       {texts.postTitle && (
         <g style={{ fontFamily: HEAVY }} fontSize="138" fontWeight="800" textAnchor="middle">
-          <text x={0} y={0} transform="translate(549 227) scale(0.888 1)" fill={SHADOW} {...fit([{ text: texts.postTitle, size: 138 * 0.888, font: "heavy" }], 860, 0.888)}>
+          <text x={0} y={0} transform={`${shrink(549, 227, 138)} scale(0.888 1)`} fill={SHADOW} {...fit([{ text: texts.postTitle, size: 138 * 0.888, font: "heavy" }], 860 / TEXT_SCALE, 0.888)}>
             {texts.postTitle}
           </text>
-          <text data-slot="postTitle" x={0} y={0} transform="translate(542 221) scale(0.888 1)" fill="#000" {...fit([{ text: texts.postTitle, size: 138 * 0.888, font: "heavy" }], 860, 0.888)}>
+          <text data-slot="postTitle" x={0} y={0} transform={`${shrink(542, 221, 138)} scale(0.888 1)`} fill="#000" {...fit([{ text: texts.postTitle, size: 138 * 0.888, font: "heavy" }], 860 / TEXT_SCALE, 0.888)}>
             {texts.postTitle}
           </text>
         </g>
@@ -178,8 +195,9 @@ export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: Pos
       {/* "পদপ্রার্থী (স্বতন্ত্র)": bracketed tail smaller */}
       {(candidacyMain || candidacyTail) && (
         <text
-          x={545}
-          y={296}
+          x={0}
+          y={0}
+          transform={shrink(545, 296, 58)}
           textAnchor="middle"
           style={{ fontFamily: HEAVY }}
           fontWeight="800"
@@ -188,7 +206,7 @@ export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: Pos
               { text: candidacyMain, size: 58, font: "heavy" },
               { text: ` ${candidacyTail}`, size: 44, font: "body" },
             ],
-            560,
+            560 / TEXT_SCALE,
           )}
         >
           <tspan data-slot="candidacyMain" fontSize="58">{candidacyMain}</tspan>
@@ -216,7 +234,7 @@ export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: Pos
           height="132"
           preserveAspectRatio="xMidYMid meet"
           clipPath={url("ellipse")}
-          filter={url("gray")}
+          filter={imageFilter}
         />
       ) : (
         <text x="338" y="612" textAnchor="middle" fontSize="38" fill="#9a9a9a" style={{ fontFamily: BODY }}>
@@ -241,7 +259,7 @@ export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: Pos
         <text
           x={0}
           y={0}
-          transform="translate(544 886) scale(1.033 1)"
+          transform={`${shrink(544, 886, 88)} scale(1.033 1)`}
           textAnchor="middle"
           style={{ fontFamily: HEAVY }}
           {...fit(
@@ -249,7 +267,7 @@ export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: Pos
               { text: ctaBig, size: 88 * 1.033, font: "heavy" },
               { text: ` ${ctaRest}`, size: 60 * 1.033, font: "body" },
             ],
-            1060,
+            1060 / TEXT_SCALE,
             1.033,
           )}
         >

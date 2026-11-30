@@ -2,7 +2,7 @@
 // correctly when printing. All user data renders as React text (never HTML). No hooks, so
 // these work in server and client components alike.
 import { Poster } from "@/components/Poster";
-import type { PosterTexts } from "@/lib/poster/fields";
+import type { ImageColor, PosterTexts } from "@/lib/poster/fields";
 import { fmtDigits } from "@/lib/text";
 import { LAYOUT_SPEC, type SlipLayout } from "./layout";
 import { fmtSerial } from "./serial";
@@ -30,8 +30,8 @@ export type SlipCandidate = {
   symbolUrl: string | null;
 };
 
-/** The format = the poster's texts. */
-export type SlipFormat = PosterTexts;
+/** The format = the poster's texts + whether its photo and symbol print in colour. */
+export type SlipFormat = PosterTexts & { imageColor?: ImageColor };
 
 export type SlipContext = {
   candidate: SlipCandidate | null;
@@ -78,7 +78,14 @@ export function Slip({
     <article className={compact ? "vs-slip compact" : "vs-slip"}>
       {f && (
         <div className="vs-poster">
-          <Poster texts={f} name={c?.name ?? null} photoUrl={c?.photoUrl ?? null} symbolUrl={c?.symbolUrl ?? null} uid={uid} />
+          <Poster
+            texts={f}
+            name={c?.name ?? null}
+            photoUrl={c?.photoUrl ?? null}
+            symbolUrl={c?.symbolUrl ?? null}
+            imageColor={f.imageColor}
+            uid={uid}
+          />
         </div>
       )}
       <div className="vs-voter">
