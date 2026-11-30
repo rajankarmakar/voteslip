@@ -68,3 +68,13 @@ describe("fitWithin", () => {
     expect(fitWithin(10000, 1, 600)).toEqual({ w: 600, h: 1 });
   });
 });
+
+test("absent optional candidate fields become null, not empty strings", () => {
+  expect(candidateSchema.parse({ position: "x", name: "y" })).toEqual({
+    position: "x",
+    name: "y",
+    symbolName: null,
+    slogan: null,
+    electionDate: null,
+  });
+});

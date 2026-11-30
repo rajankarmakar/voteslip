@@ -5,16 +5,16 @@ const required = (max: number) => z.string().transform(cleanText).pipe(z.string(
 const optional = (max: number) =>
   z
     .string()
-    .transform(cleanText)
+    .optional() // absent → null (Zod's .default() would skip the transforms)
+    .transform((s) => cleanText(s ?? ""))
     .pipe(z.string().max(max))
-    .transform((s) => s || null)
-    .optional()
-    .default("");
+    .transform((s) => s || null);
 
 /** "2027-01-15" (also with Bangla digits) → same string, only if it is a real calendar date. */
 const electionDate = z
   .string()
-  .transform((s) => toAsciiDigits(cleanText(s)))
+  .optional()
+  .transform((s) => toAsciiDigits(cleanText(s ?? "")))
   .refine((s) => {
     if (s === "") return true;
     const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -23,9 +23,7 @@ const electionDate = z
     const dt = new Date(Date.UTC(y, mo - 1, d));
     return y >= 2000 && y <= 2100 && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
   })
-  .transform((s) => s || null)
-  .optional()
-  .default("");
+  .transform((s) => s || null);
 
 /** Candidate form (spec §5 `candidates`). Lengths match the DB checks. */
 export const candidateSchema = z
