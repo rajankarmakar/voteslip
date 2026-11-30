@@ -109,6 +109,7 @@ export async function saveOcrPage(userId: string, input: SaveOcrPage): Promise<b
           ocrConfidence: v.ocrConfidence,
           // a field the server had to drop (e.g. invalid voter no) always needs review
           needsReview: v.needsReview || v.voterNo == null || v.name == null,
+          reviewReasons: [...new Set([...v.issues, ...(v.voterNo == null ? ["voter_no"] : []), ...(v.name == null ? ["name"] : [])])],
           reviewed: false,
         })),
       );

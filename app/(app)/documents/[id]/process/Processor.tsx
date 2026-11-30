@@ -92,6 +92,7 @@ export function Processor(p: Props) {
                 bbox: v.bbox,
                 ocrConfidence: v.ocrConfidence,
                 needsReview: v.needsReview,
+                issues: v.issues,
               })),
             });
             if (!saved.ok) throw new Error(saved.error);

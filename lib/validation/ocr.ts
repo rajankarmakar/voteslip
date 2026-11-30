@@ -35,6 +35,8 @@ export const ocrVoterSchema = z
     bbox: z.object({ x: fraction, y: fraction, w: fraction, h: fraction }).strict(),
     ocrConfidence: z.number().min(0).max(100),
     needsReview: z.boolean(),
+    // flag codes from lib/ocr/parse + pipeline, e.g. "dob_mixed_digits", "missing:mother,address"
+    issues: z.array(z.string().regex(/^[a-z_]+(:[a-zA-Z,]+)?$/).max(80)).max(12).default([]),
   })
   .strict();
 

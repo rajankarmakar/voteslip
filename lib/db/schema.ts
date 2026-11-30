@@ -88,6 +88,7 @@ export const voters = pgTable("voters", {
   ocrConfidence: real("ocr_confidence"),
   needsReview: boolean("needs_review").notNull().default(false),
   reviewed: boolean("reviewed").notNull().default(false),
+  reviewReasons: text("review_reasons").array().notNull().default([]),
 });
 
 export const candidates = pgTable("candidates", {

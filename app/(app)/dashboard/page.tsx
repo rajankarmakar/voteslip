@@ -3,6 +3,7 @@ import { requireUserOrNotFound } from "@/lib/auth";
 import { getDashboard } from "@/lib/data/dashboard";
 import { getSettings } from "@/lib/data/settings";
 import { DOC_STATUS_LABEL, GENDER_LABEL } from "@/lib/labels";
+import { documentHref } from "@/lib/links";
 import { fmtNumber } from "@/lib/text";
 
 // Design: design/screens/01-dashboard.html
@@ -57,9 +58,13 @@ export default async function DashboardPage() {
                     <tr key={d.id}>
                       <td>{d.wardNo == null ? "—" : n(d.wardNo)}</td>
                       <td>
-                        <Link href={`/documents/${d.id}/review`} className="text-primary underline-offset-2 hover:underline">
-                          {d.areaName || "—"}
-                        </Link>
+                        {documentHref(d.id, d.status) ? (
+                          <Link href={documentHref(d.id, d.status)!} className="text-primary underline-offset-2 hover:underline">
+                            {d.areaName || "—"}
+                          </Link>
+                        ) : (
+                          d.areaName || "—"
+                        )}
                       </td>
                       <td>{GENDER_LABEL[d.gender]}</td>
                       <td>{n(d.voterCount)}</td>

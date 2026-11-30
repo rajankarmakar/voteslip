@@ -5,6 +5,7 @@ import { getSettings } from "@/lib/data/settings";
 import { DOC_STATUS_LABEL, GENDER_LABEL } from "@/lib/labels";
 import { fmtDigits, fmtNumber } from "@/lib/text";
 import { DOC_STATUSES, parseDocumentFilters } from "@/lib/validation/documents";
+import { documentHref } from "@/lib/links";
 import { DeleteButton } from "./DeleteButton";
 
 // Design: design/screens/09-documents.html
@@ -122,12 +123,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
                   const st = DOC_STATUS_LABEL[d.status];
                   const label = d.fileName || d.areaName || "তালিকা";
                   // Uploaded lists go to OCR; processed lists go to review. Incomplete uploads can only be deleted.
-                  const view =
-                    d.status === "pending"
-                      ? null
-                      : d.status === "uploaded" || d.status === "processing"
-                        ? `/documents/${d.id}/process`
-                        : `/documents/${d.id}/review`;
+                  const view = documentHref(d.id, d.status);
                   return (
                     <tr key={d.id}>
                       <td className="max-w-64 truncate" title={d.fileName ?? undefined}>
