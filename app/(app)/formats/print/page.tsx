@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Poster } from "@/components/Poster";
+import { PosterJpgButton } from "@/components/PosterJpgButton";
 import { PrintButton } from "@/components/PrintButton";
 import { requireUserOrNotFound } from "@/lib/auth";
 import { getPosterCandidate } from "@/lib/data/designs";
@@ -24,13 +25,16 @@ export default async function PosterPrintPage({ searchParams }: PageProps<"/form
         <Link href={`/formats?id=${format.id}`} className="text-primary underline">
           ← ফরম্যাট সেটআপ
         </Link>
+        <div className="card flex flex-wrap items-end gap-6">
+          <PosterJpgButton targetId="poster-sheet" name={format.name} />
+        </div>
         <div className="card flex flex-wrap items-center gap-4">
           <PrintButton />
           <p className="sub text-[13px]">প্রিন্ট উইন্ডোতে গন্তব্য &quot;Save as PDF&quot;, কাগজ A4, মার্জিন &quot;None&quot;। পোস্টারের ধূসর রং সবসময় ছাপা হয়।</p>
         </div>
       </div>
       <div className="print-sheets">
-        <section className="vs-page poster-sheet">
+        <section id="poster-sheet" className="vs-page poster-sheet">
           <Poster
             texts={format}
             name={candidate?.name ?? null}

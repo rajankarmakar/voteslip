@@ -4,6 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Poster } from "@/components/Poster";
+import { PosterJpgButton } from "@/components/PosterJpgButton";
 import type { FormatView } from "@/lib/data/formats";
 import { DEFAULT_POSTER_TEXTS, POSTER_FIELDS, type PosterField, type PosterTexts } from "@/lib/poster/fields";
 import { deleteFormatAction, saveFormatAction, type SaveFormatState } from "./actions";
@@ -148,14 +149,20 @@ export function FormatForm({
             </Link>
           )}
         </div>
-        <Poster
-          texts={texts}
-          name={candidate?.name ?? null}
-          photoUrl={candidate?.photoUrl ?? null}
-          symbolUrl={candidate?.symbolUrl ?? null}
-          uid="preview"
-          className="border border-border"
-        />
+        <div id="poster-preview">
+          <Poster
+            texts={texts}
+            name={candidate?.name ?? null}
+            photoUrl={candidate?.photoUrl ?? null}
+            symbolUrl={candidate?.symbolUrl ?? null}
+            uid="preview"
+            className="border border-border"
+          />
+        </div>
+        <div className="mt-3">
+          {/* Exactly what the preview shows, including unsaved edits. */}
+          <PosterJpgButton targetId="poster-preview" name={name || format?.name} />
+        </div>
         <p className="sub mt-2 text-[13px]">
           {candidate
             ? `নাম, ছবি ও প্রতীক: ${candidate.name} (প্রার্থী সেটআপ থেকে)। `
