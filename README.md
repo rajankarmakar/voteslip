@@ -23,17 +23,23 @@ Two connection strings, two roles:
 | `DATABASE_URL` | `app_user` (cannot bypass row-level security) | the running app |
 | `DATABASE_URL_MIGRATE` | owner/admin | `bun run db:migrate` only, never deployed |
 
-**Local (Docker, no account needed):**
+**Local (Docker, no accounts needed):**
 
 ```bash
-bun run db:setup   # starts Postgres on 127.0.0.1:5434, migrates dev + test DBs, fills .env.local
-bun test           # includes the RLS isolation tests
-bun run db:down    # stop the container
+bun run setup   # Postgres :5434, S3 storage :9100 (R2 stand-in), Redis REST :8079 (Upstash stand-in)
+                # migrates dev + test DBs, creates buckets, fills .env.local
+bun test        # unit + RLS + upload + rate-limit tests
+bun run down    # stop the containers
 ```
 
 **Hosted Postgres (any provider, later):** put the owner URL in `DATABASE_URL_MIGRATE`, run
 `bun run db:migrate`, then `bun run db:app-user` and paste the printed URL as `DATABASE_URL`.
 
 The app only ever touches data through `withUser()` in `lib/db/tenant.ts`.
+
+## Storage and rate limits (production)
+
+- **Cloudflare R2:** private bucket, API token scoped to that bucket (Object Read & Write), set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` and leave `R2_ENDPOINT` empty. CORS: `GET, PUT` from your app origin only, header `content-type` (spec §14.1).
+- **Upstash Redis:** set `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`. Rate limits fail closed if missing.
 
 Checks: `bun run check` (typecheck + lint + build), `bun test`, `bun run audit`.

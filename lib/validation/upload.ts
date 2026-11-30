@@ -1,0 +1,44 @@
+import { z } from "zod";
+import { MAX_PDF_BYTES } from "@/lib/files";
+import { cleanText, toAsciiDigits } from "@/lib/text";
+
+export const ELECTION_TYPES = ["union_parishad", "upazila_parishad", "pourashava", "city_corporation", "national"] as const;
+
+const optionalId = z.number().int().positive().max(1_000_000).nullable().optional();
+const shortText = (max: number) =>
+  z
+    .string()
+    .transform(cleanText)
+    .pipe(z.string().max(max))
+    .transform((s) => s || null)
+    .nullable()
+    .optional();
+
+/** POST /api/uploads/init for a voter-list PDF. */
+export const pdfUploadInitSchema = z
+  .object({
+    contentType: z.literal("application/pdf"),
+    size: z.number().int().positive().max(MAX_PDF_BYTES),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+    year: z.number().int().min(2000).max(2100).nullable().optional(),
+    electionType: z.enum(ELECTION_TYPES).nullable().optional(),
+    divisionId: optionalId,
+    districtId: optionalId,
+    upazilaId: optionalId,
+    unionId: optionalId,
+    wardNo: z.number().int().min(1).max(99).nullable().optional(),
+    areaName: shortText(120),
+    areaNo: z
+      .string()
+      .transform((s) => toAsciiDigits(cleanText(s)))
+      .pipe(z.string().max(20))
+      .transform((s) => s || null)
+      .nullable()
+      .optional(),
+    gender: z.enum(["male", "female"]),
+  })
+  .strict();
+
+export type PdfUploadInit = z.infer<typeof pdfUploadInitSchema>;
+
+export const uploadCompleteSchema = z.object({ documentId: z.uuid() }).strict();

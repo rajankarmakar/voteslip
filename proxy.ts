@@ -4,10 +4,22 @@ import { buildCsp, clerkFrontendApiHost, generateNonce } from "@/lib/security/cs
 
 // Convenience redirect only. Real authorization is requireUser() in every
 // server entry point (spec §7: the proxy is never the only check).
-const isPublic = createRouteMatcher(["/sign-in(.*)", "/api/webhooks(.*)", "/api/cron(.*)"]);
+// API routes are not redirected: each handler checks auth itself and answers 401 JSON.
+const isPublic = createRouteMatcher(["/sign-in(.*)", "/api(.*)"]);
 
 const clerkHost = clerkFrontendApiHost(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 const isDev = process.env.NODE_ENV !== "production";
+
+// Browser uploads go straight to storage via presigned URLs (R2, or local S3 in dev).
+function storageOrigin(): string[] {
+  try {
+    const ep = process.env.R2_ENDPOINT ?? (process.env.R2_ACCOUNT_ID ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : "");
+    return ep ? [new URL(ep).origin] : [];
+  } catch {
+    return [];
+  }
+}
+const storage = storageOrigin();
 
 export default clerkMiddleware(
   async (auth, req) => {
@@ -16,7 +28,7 @@ export default clerkMiddleware(
     }
 
     const nonce = generateNonce();
-    const csp = buildCsp({ nonce, isDev, clerkHost });
+    const csp = buildCsp({ nonce, isDev, clerkHost, extraConnect: storage, extraImg: storage });
 
     // Next.js and Clerk read the nonce from these request headers to tag their scripts.
     const requestHeaders = new Headers(req.headers);

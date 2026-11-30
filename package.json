@@ -13,12 +13,16 @@
     "check": "bun run typecheck && bun run lint && bun run build",
     "db:migrate": "bun scripts/migrate.ts",
     "db:app-user": "bun scripts/set-app-user-password.ts",
-    "db:setup": "bun scripts/db-setup.ts",
-    "db:down": "docker compose stop db"
+    "db:setup": "bun scripts/setup.ts",
+    "setup": "bun scripts/setup.ts",
+    "down": "docker compose stop"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1181.0",
+    "@aws-sdk/s3-request-presigner": "^3.1181.0",
     "@clerk/localizations": "^4.28.0",
     "@clerk/nextjs": "^7.10.10",
+    "@upstash/redis": "^1.41.1",
     "drizzle-orm": "^0.45.4",
     "next": "16.4.6",
     "postgres": "^4.2.0",
