@@ -33,3 +33,6 @@ export function parseDocumentFilters(params: Record<string, string | string[] | 
 }
 
 export const documentIdSchema = z.uuid();
+
+/** Bulk delete: the ids selected on one page (at most the largest page size). */
+export const documentIdsSchema = z.array(z.uuid()).min(1).max(500);
