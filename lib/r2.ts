@@ -86,6 +86,12 @@ export async function readHead(key: string, n = 16): Promise<Uint8Array> {
   return bytes.slice(0, n);
 }
 
+/** Whole object (only for small, size-checked files). */
+export async function readObject(key: string): Promise<Uint8Array> {
+  const r = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
+  return r.Body!.transformToByteArray();
+}
+
 export async function deleteObject(key: string) {
   await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
 }

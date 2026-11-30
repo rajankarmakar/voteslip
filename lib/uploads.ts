@@ -3,8 +3,8 @@ import { and, eq } from "drizzle-orm";
 import { audit } from "@/lib/audit";
 import { candidates, imageUploads, voterDocuments } from "@/lib/db/schema";
 import { withUser } from "@/lib/db/tenant";
-import { MAX_IMAGE_BYTES, MAX_PDF_BYTES, sniff } from "@/lib/files";
-import { deleteObject, headObject, newObjectKey, presignPut, readHead } from "@/lib/r2";
+import { isCleanImage, MAX_IMAGE_BYTES, MAX_PDF_BYTES, sniff } from "@/lib/files";
+import { deleteObject, headObject, newObjectKey, presignPut, readHead, readObject } from "@/lib/r2";
 import type { ImageUploadInit, PdfUploadInit } from "@/lib/validation/upload";
 
 const PUT_TTL_SECONDS = 120;
@@ -115,7 +115,8 @@ export async function completeImageUpload(userId: string, uploadId: string, ip?:
 
   const head = await headObject(up.r2Key);
   let valid = !!head && head.size === up.sizeBytes && head.size <= MAX_IMAGE_BYTES;
-  if (valid) valid = sniff(await readHead(up.r2Key, 16)) === IMAGE_MAGIC[up.contentType];
+  // Images are small (≤ 5 MB): check the whole file, not just the first bytes (polyglots).
+  if (valid) valid = isCleanImage(await readObject(up.r2Key), IMAGE_MAGIC[up.contentType]);
 
   if (!valid) {
     if (head) await deleteObject(up.r2Key);

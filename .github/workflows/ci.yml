@@ -1,0 +1,75 @@
+# Pre-launch security gate on every pull request (PROJECT_SPEC.md §15).
+# Runs the same local stack as development (bun run setup: Postgres, S3 stand-in, Redis REST).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Placeholder Clerk keys: valid format, not a real instance. Only signed-out flows run in CI.
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2ktcGxhY2Vob2xkZXIuY2xlcmsuYWNjb3VudHMuZGV2JA
+      CLERK_SECRET_KEY: sk_test_ci_placeholder_not_a_real_key
+      CLERK_WEBHOOK_SIGNING_SECRET: whsec_Y2ktcGxhY2Vob2xkZXItd2ViaG9vay1zZWNyZXQ=
+      CRON_SECRET: ci_placeholder_cron_secret_0123456789
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Local stack (Postgres, storage, rate limiter) + migrations + .env.local
+        run: bun run setup
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Lint (incl. no dangerouslySetInnerHTML, raw db client ban)
+        run: bun run lint
+
+      - name: Tests (unit, integration, security gate #2 #3 #4 #5 #6 #8 #10 #11 #12 #15 #16)
+        run: bun test
+
+      - name: Dependency audit (#13)
+        run: bun audit --audit-level=high
+
+      - name: Production build
+        run: bun run build
+
+      - name: HTTP security gate against next start (#1 #9 #12)
+        run: |
+          bun run start -p 3000 > next-start.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:3000/sign-in && break; sleep 1; done
+          bun run gate:http http://localhost:3000 --prod
+
+      - name: Server log on failure
+        if: failure()
+        run: tail -n 200 next-start.log || true
+
+  gitleaks:
+    # #14: secrets anywhere in the full history.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (full history)
+        run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.1 git /repo --redact --exit-code 1

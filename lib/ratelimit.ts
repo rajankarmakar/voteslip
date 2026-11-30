@@ -8,7 +8,7 @@ import { Redis } from "@upstash/redis";
 // Algorithm: sliding-window approximation over two fixed windows:
 //   estimate = current + previous * (1 - elapsed_fraction_of_current_window)
 
-const LIMITS = {
+export const LIMITS = {
   uploadInit: { tokens: 20, windowSec: 3600 },
   ocrSave: { tokens: 120, windowSec: 3600 },
   export: { tokens: 30, windowSec: 3600 },
