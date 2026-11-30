@@ -11,8 +11,8 @@ import {
   type PosterTexts,
 } from "@/lib/poster/fields";
 
-export const POSTER_W = 1125;
-export const POSTER_H = 996;
+export { POSTER_H, POSTER_W } from "@/lib/poster/size";
+import { POSTER_H, POSTER_W } from "@/lib/poster/size";
 
 // Palette sampled from the reference (it is a black-and-white print design).
 const LIGHT = "#fbfbfb";
