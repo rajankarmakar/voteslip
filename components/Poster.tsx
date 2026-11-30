@@ -161,7 +161,7 @@ export function Poster({ texts, name, photoUrl, symbolUrl, uid, className }: Pos
 
       {/* Top lines */}
       <Line x={542} y={33} text={texts.line1 ?? ""} slot="line1" size={31} sx={1.42} font="body" weight={600} maxWidth={760} />
-      <Line x={575} y={113} text={texts.line2 ?? ""} slot="line2" size={60} sx={1.05} font="body" weight={700} maxWidth={1060} />
+      <Line x={570} y={106} text={texts.line2 ?? ""} slot="line2" size={54} sx={1.05} font="body" weight={700} maxWidth={1000} />
 
       {/* Post title with its grey drop shadow */}
       {texts.postTitle && (
