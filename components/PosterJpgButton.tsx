@@ -19,7 +19,7 @@ type Choice = (typeof JPG_PRESETS)[number]["key"] | "custom";
  * at a preset or custom width. Runs in the browser; nothing is uploaded.
  */
 export function PosterJpgButton({ targetId, name }: { targetId: string; name?: string | null }) {
-  const [choice, setChoice] = useState<Choice>("m");
+  const [choice, setChoice] = useState<Choice>("s"); // ছোট by default
   const [custom, setCustom] = useState("1500");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
