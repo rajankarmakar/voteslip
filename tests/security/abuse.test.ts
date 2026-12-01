@@ -74,6 +74,52 @@ describe.skipIf(!process.env.UPSTASH_REDIS_REST_URL)("#10 rate limits", () => {
     }
   }, 60_000);
 
+  test("Postgres store (no Upstash, e.g. Railway): same budgets, same blocking", async () => {
+    if (!process.env.TEST_DATABASE_URL) return;
+    const saved = [process.env.UPSTASH_REDIS_REST_URL, process.env.UPSTASH_REDIS_REST_TOKEN];
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    try {
+      for (const [name, { tokens }] of Object.entries(rl.LIMITS) as [keyof typeof rl.LIMITS, { tokens: number }][]) {
+        const id = `pg-${name}-${crypto.randomUUID()}`;
+        const results = await Promise.all(Array.from({ length: tokens }, () => rl.allow(name, id)));
+        expect({ name, allowed: results.every(Boolean) }).toEqual({ name, allowed: true });
+        expect({ name, blocked: !(await rl.allow(name, id)) }).toEqual({ name, blocked: true });
+      }
+      expect(await rl.allow("webhook")).toBe(false);
+    } finally {
+      [process.env.UPSTASH_REDIS_REST_URL, process.env.UPSTASH_REDIS_REST_TOKEN] = saved;
+    }
+  }, 120_000);
+
+  test("Postgres store: app_user can call rate_limit_hit but never touch the table", async () => {
+    if (!process.env.TEST_DATABASE_URL) return;
+    const postgres = (await import("postgres")).default;
+    const sql = postgres(process.env.TEST_DATABASE_URL, { max: 1 });
+    try {
+      const [r] = await sql`select * from rate_limit_hit('webhook', ${`pg-direct-${crypto.randomUUID()}`}, 1, 60)`;
+      expect(r).toEqual({ current_count: 1, previous_count: 0 });
+      for (const q of ["select * from rate_limit", "delete from rate_limit", "insert into rate_limit values ('a','b',1,0,now())"]) {
+        let err = "";
+        try {
+          await sql.unsafe(q);
+        } catch (e) {
+          err = (e as Error).message;
+        }
+        expect({ q, err }).toEqual({ q, err: "permission denied for table rate_limit" });
+      }
+      let bad = "";
+      try {
+        await sql`select * from rate_limit_hit('webhook', ${"x".repeat(200)}, 1, 60)`;
+      } catch (e) {
+        bad = (e as Error).message;
+      }
+      expect(bad).toContain("invalid arguments");
+    } finally {
+      await sql.end();
+    }
+  });
+
   test("any one identifier over the limit blocks; no identifier fails closed", async () => {
     const ip = `gate-ip-${crypto.randomUUID()}`;
     for (let i = 0; i < 60; i++) await rl.allow("webhook", ip);
