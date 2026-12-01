@@ -5,13 +5,15 @@
 //   2. gives app_user a password (kept in the owner-only `_launcher` table),
 //   3. fills CRON_SECRET / IP_HASH_SALT / APP_ORIGIN when they are not set,
 //   4. runs Next.js as app_user (NOBYPASSRLS), with every owner credential removed from its env,
-//   5. calls /api/cron/purge about once a day (one replica per day claims the run).
-// Locally and in CI, DATABASE_URL is already app_user: steps 1, 2 and 5 are skipped.
+//   5. sets the Railway Bucket's CORS rule for APP_ORIGIN (when a Railway Bucket is configured),
+//   6. calls /api/cron/purge about once a day (one replica per day claims the run).
+// Locally and in CI, DATABASE_URL is already app_user: steps 1, 2 and 6 are skipped.
 //
 // Extra args go to `next start`, e.g. `bun run start -p 3000`.
 import postgres from "postgres";
 import { sslFor } from "../lib/db/ssl";
-import { appOrigin, appUrlFrom, childEnv, claimPurge, isOwnerUrl, prepareDatabase, releasePurge } from "./launcher";
+import { storageConfig } from "../lib/storage-config";
+import { appOrigin, appUrlFrom, applyStorageCors, childEnv, claimPurge, isOwnerUrl, prepareDatabase, releasePurge } from "./launcher";
 
 const log = (m: string) => console.log(`[launcher] ${m}`);
 const env = process.env;
@@ -26,6 +28,8 @@ if (ownerUrl) {
   set.CRON_SECRET = env.CRON_SECRET || p.cronSecret;
   set.IP_HASH_SALT = env.IP_HASH_SALT || p.ipHashSalt;
 }
+
+await applyStorageCors(storageConfig(env), set.APP_ORIGIN, log);
 
 const args = process.argv.slice(2);
 // `bun run next` runs node_modules/.bin/next exactly as the old `"start": "next start"` did.

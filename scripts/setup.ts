@@ -10,6 +10,7 @@ import { CreateBucketCommand, ListBucketsCommand, PutBucketCorsCommand, S3Client
 import postgres from "postgres";
 import { join } from "node:path";
 import { migrate } from "./migrate";
+import { corsRules } from "../lib/storage-config";
 
 const root = join(import.meta.dir, "..");
 const HOST = "127.0.0.1:5434";
@@ -53,23 +54,8 @@ for (const bucket of ["voteslip", "voteslip-test"]) {
     const name = (e as Error).name;
     if (name !== "BucketAlreadyOwnedByYou" && name !== "BucketAlreadyExists") throw e;
   }
-  // Same CORS rule we apply to R2 in production (README / spec §14.1), for the dev origin.
-  await s3.send(
-    new PutBucketCorsCommand({
-      Bucket: bucket,
-      CORSConfiguration: {
-        CORSRules: [
-          {
-            AllowedOrigins: ["http://localhost:3000"],
-            AllowedMethods: ["GET", "PUT"],
-            AllowedHeaders: ["content-type"],
-            ExposeHeaders: ["ETag"],
-            MaxAgeSeconds: 600,
-          },
-        ],
-      },
-    }),
-  );
+  // Same CORS rule the launcher applies in production (lib/storage-config.ts), for the dev origin.
+  await s3.send(new PutBucketCorsCommand({ Bucket: bucket, CORSConfiguration: { CORSRules: corsRules("http://localhost:3000") } }));
   console.log(`• bucket ${bucket} ready`);
 }
 

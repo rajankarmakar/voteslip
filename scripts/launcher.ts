@@ -1,7 +1,9 @@
 // Pieces of the `bun start` launcher (scripts/start.ts), kept separate so they can be tested.
 import postgres from "postgres";
 import { createHash, createHmac, pbkdf2Sync } from "node:crypto";
+import { PutBucketCorsCommand, S3Client } from "@aws-sdk/client-s3";
 import { sslFor } from "../lib/db/ssl";
+import { corsRules, type StorageConfig } from "../lib/storage-config";
 import { migrate } from "./migrate";
 
 export const APP_ROLE = "app_user";
@@ -131,4 +133,31 @@ export async function claimPurge(sql: postgres.Sql): Promise<boolean> {
 
 export async function releasePurge(sql: postgres.Sql): Promise<void> {
   await sql`update _launcher set value = '-infinity' where name = 'purge_last_run'`;
+}
+
+/**
+ * Railway Buckets need CORS for the browser's presigned GET/PUT, and have no dashboard
+ * setting for it, so the launcher sets it on every start. Never fatal: the app still
+ * serves pages without it, only uploads fail (and the log says why).
+ */
+export async function applyStorageCors(cfg: StorageConfig | null, appOrigin: string | undefined, log = console.log) {
+  if (cfg?.provider !== "railway") return;
+  if (!appOrigin) {
+    log("storage CORS skipped: APP_ORIGIN unknown (set it, or give the service a public domain)");
+    return;
+  }
+  const s3 = new S3Client({
+    region: cfg.region,
+    endpoint: cfg.endpoint,
+    forcePathStyle: cfg.pathStyle,
+    credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
+  });
+  try {
+    await s3.send(new PutBucketCorsCommand({ Bucket: cfg.bucket, CORSConfiguration: { CORSRules: corsRules(appOrigin) } }));
+    log(`storage CORS set for ${new URL(appOrigin).origin}`);
+  } catch (e) {
+    log(`storage CORS failed (uploads will be blocked by the browser): ${(e as Error).name}: ${(e as Error).message}`);
+  } finally {
+    s3.destroy();
+  }
 }
