@@ -1,9 +1,13 @@
 import "server-only";
 import { Redis } from "@upstash/redis";
+import { sql } from "drizzle-orm";
+import { withNoTenant } from "@/lib/db/tenant";
 
-// Spec §7 "Abuse protection". Uses the Upstash REST API (locally served by the
-// redis-http container in compose.yaml). Only INCR/EXPIRE/GET are used, so it
-// runs the same on Upstash and on plain Redis.
+// Spec §7 "Abuse protection". Two interchangeable stores:
+//  - Upstash REST API when UPSTASH_REDIS_REST_URL + _TOKEN are set (locally: the redis-http
+//    container in compose.yaml). Only INCR/EXPIRE/GET are used, so plain Redis works too.
+//  - Otherwise Postgres (migration 0010, rate_limit_hit()), so a deploy with only a database
+//    (Railway) still enforces every limit. Never "no limit": a store error blocks the request.
 //
 // Algorithm: sliding-window approximation over two fixed windows:
 //   estimate = current + previous * (1 - elapsed_fraction_of_current_window)
@@ -24,30 +28,45 @@ export const LIMITS = {
 
 export type LimitName = keyof typeof LIMITS;
 
+type Counts = [current: number, previous: number];
+
 let redis: Redis | null = null;
-function client(): Redis {
-  if (redis) return redis;
+function upstash(): Redis | null {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token) throw new Error("Upstash is not configured"); // fail closed
-  redis = new Redis({ url, token, automaticDeserialization: false });
+  if (!url || !token) return null;
+  redis ??= new Redis({ url, token, automaticDeserialization: false });
   return redis;
+}
+
+async function redisCounts(r: Redis, name: LimitName, id: string, slot: number, windowSec: number): Promise<Counts> {
+  const cur = `rl:${name}:${id}:${slot}`;
+  const prev = `rl:${name}:${id}:${slot - 1}`;
+  const [count, , previous] = await r
+    .pipeline()
+    .incr(cur)
+    .expire(cur, windowSec * 2)
+    .get<string>(prev)
+    .exec<[number, number, string | null]>();
+  return [count, Number(previous ?? 0)];
+}
+
+async function postgresCounts(name: LimitName, id: string, slot: number, windowSec: number): Promise<Counts> {
+  // No tenant needed: app_user may only call the SECURITY DEFINER function (migration 0010).
+  const rows = (await withNoTenant((tx) =>
+    tx.execute(sql`select current_count, previous_count from rate_limit_hit(${name}, ${id}, ${slot}, ${windowSec})`),
+  )) as unknown as { current_count: number; previous_count: number }[];
+  return [rows[0].current_count, rows[0].previous_count];
 }
 
 async function hit(name: LimitName, id: string, now = Date.now()): Promise<boolean> {
   const { tokens, windowSec } = LIMITS[name];
   const windowMs = windowSec * 1000;
   const slot = Math.floor(now / windowMs);
-  const cur = `rl:${name}:${id}:${slot}`;
-  const prev = `rl:${name}:${id}:${slot - 1}`;
-  const [count, , previous] = await client()
-    .pipeline()
-    .incr(cur)
-    .expire(cur, windowSec * 2)
-    .get<string>(prev)
-    .exec<[number, number, string | null]>();
+  const r = upstash();
+  const [count, previous] = r ? await redisCounts(r, name, id, slot, windowSec) : await postgresCounts(name, id, slot, windowSec);
   const elapsed = (now % windowMs) / windowMs;
-  const estimate = count + Number(previous ?? 0) * (1 - elapsed);
+  const estimate = count + previous * (1 - elapsed);
   return estimate <= tokens;
 }
 

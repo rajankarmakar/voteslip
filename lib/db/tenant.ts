@@ -25,9 +25,9 @@ export async function withReadOnly<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
 }
 
 /**
- * No tenant set: RLS shows no tenant rows at all. Used ONLY by the purge job to call
- * the SECURITY DEFINER purge functions (migration 0007), which touch only rows
- * already due for deletion by policy.
+ * No tenant set: RLS shows no tenant rows at all. Used ONLY to call SECURITY DEFINER
+ * functions: the purge job (migration 0007, touches only rows already due for deletion)
+ * and the Postgres rate limiter (migration 0010, one counter per call).
  */
 export async function withNoTenant<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   return db.transaction(fn);
