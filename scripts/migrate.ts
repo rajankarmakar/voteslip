@@ -4,11 +4,16 @@
 import postgres from "postgres";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { sslFor } from "../lib/db/ssl";
+
+// Any fixed key: serialises concurrent migrators (e.g. two Railway replicas starting together).
+const MIGRATE_LOCK = 7_301_190_001;
 
 export async function migrate(url: string, log = console.log) {
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
-  const sql = postgres(url, { max: 1, ssl: local ? false : "require", onnotice: () => {} });
+  // max: 1 keeps every statement on one session, which holds the advisory lock.
+  const sql = postgres(url, { max: 1, ssl: sslFor(url), onnotice: () => {} });
   try {
+    await sql`select pg_advisory_lock(${MIGRATE_LOCK})`;
     await sql`create table if not exists _migrations (name text primary key, applied_at timestamptz not null default now())`;
     await sql`revoke all on _migrations from public`;
     const dir = join(import.meta.dir, "..", "db", "migrations");

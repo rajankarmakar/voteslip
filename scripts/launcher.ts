@@ -1,0 +1,134 @@
+// Pieces of the `bun start` launcher (scripts/start.ts), kept separate so they can be tested.
+import postgres from "postgres";
+import { createHash, createHmac, pbkdf2Sync } from "node:crypto";
+import { sslFor } from "../lib/db/ssl";
+import { migrate } from "./migrate";
+
+export const APP_ROLE = "app_user";
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * Railway (zero-config) hands the app the Postgres OWNER url as DATABASE_URL. Locally and in
+ * CI, DATABASE_URL is already app_user (bun run setup), and the launcher leaves it alone.
+ */
+export function isOwnerUrl(url: string): boolean {
+  return decodeURIComponent(new URL(url).username) !== APP_ROLE;
+}
+
+/** Same host and database as the owner url, logged in as app_user instead. */
+export function appUrlFrom(ownerUrl: string, password: string): string {
+  const u = new URL(ownerUrl);
+  u.username = APP_ROLE;
+  u.password = password;
+  return u.toString();
+}
+
+/** Owner credentials Railway may inject next to DATABASE_URL. Next.js must never see them. */
+const OWNER_VARS = [
+  "DATABASE_URL_MIGRATE",
+  "MIGRATE_URL",
+  "DATABASE_PUBLIC_URL",
+  "PGHOST",
+  "PGPORT",
+  "PGUSER",
+  "PGPASSWORD",
+  "PGDATABASE",
+  "POSTGRES_USER",
+  "POSTGRES_PASSWORD",
+  "POSTGRES_DB",
+];
+
+/** Environment for the Next.js process: owner credentials removed, `set` applied on top. */
+export function childEnv(env: Env, set: Env): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries({ ...env, ...set })) {
+    if (v !== undefined && !OWNER_VARS.includes(k)) out[k] = v;
+  }
+  return out;
+}
+
+/** APP_ORIGIN as configured, else derived from Railway's public domain. */
+export function appOrigin(env: Env): string | undefined {
+  if (env.APP_ORIGIN) return env.APP_ORIGIN;
+  if (env.RAILWAY_PUBLIC_DOMAIN) return `https://${env.RAILWAY_PUBLIC_DOMAIN}`;
+  return undefined;
+}
+
+export const randomSecret = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+
+/**
+ * Postgres SCRAM-SHA-256 verifier for `password`, so ALTER ROLE never carries the plain
+ * password (it could otherwise land in the server's statement log).
+ */
+export function scramVerifier(password: string, salt = crypto.getRandomValues(new Uint8Array(16)), iterations = 4096): string {
+  const salted = pbkdf2Sync(password, salt, iterations, 32, "sha256");
+  const clientKey = createHmac("sha256", salted).update("Client Key").digest();
+  const storedKey = createHash("sha256").update(clientKey).digest();
+  const serverKey = createHmac("sha256", salted).update("Server Key").digest();
+  const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
+  return `SCRAM-SHA-256$${iterations}:${b64(salt)}$${b64(storedKey)}:${b64(serverKey)}`;
+}
+
+// Any fixed key, distinct from the migration lock in migrate.ts.
+const LAUNCHER_LOCK = 7_301_190_002;
+
+export type Prepared = { appPassword: string; cronSecret: string; ipHashSalt: string };
+
+/** Secrets the launcher keeps in the database, so every restart and replica agrees on them. */
+const SECRETS = { appPassword: "app_user_password", cronSecret: "cron_secret", ipHashSalt: "ip_hash_salt" } as const;
+
+/**
+ * Runs with the owner role before Next.js starts: migrate (under a lock), then make sure
+ * app_user has a password and the generated secrets exist. They live in `_launcher`, an
+ * owner-only table (app_user has no grant on it, and RLS-free tables are still invisible
+ * without a grant).
+ */
+export async function prepareDatabase(ownerUrl: string, log = console.log): Promise<Prepared> {
+  await migrate(ownerUrl, log);
+  const sql = postgres(ownerUrl, { max: 1, ssl: sslFor(ownerUrl), onnotice: () => {} });
+  try {
+    // One transaction under a lock: replicas starting together would otherwise race on
+    // CREATE TABLE and ALTER ROLE ("tuple concurrently updated").
+    const out = await sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(${LAUNCHER_LOCK})`;
+      await tx`create table if not exists _launcher (name text primary key, value text not null)`;
+      await tx`revoke all on _launcher from public`;
+      await tx`revoke all on _launcher from ${tx(APP_ROLE)}`;
+      for (const name of Object.values(SECRETS)) {
+        await tx`insert into _launcher (name, value) values (${name}, ${randomSecret()}) on conflict (name) do nothing`;
+      }
+      await tx`insert into _launcher (name, value) values ('purge_last_run', '-infinity') on conflict (name) do nothing`;
+      const rows = await tx<{ name: string; value: string }[]>`select name, value from _launcher`;
+      const get = (n: string) => rows.find((r) => r.name === n)!.value;
+      const p: Prepared = {
+        appPassword: get(SECRETS.appPassword),
+        cronSecret: get(SECRETS.cronSecret),
+        ipHashSalt: get(SECRETS.ipHashSalt),
+      };
+      // The verifier is base64 + '$:' only: no quote can appear in it.
+      await tx.unsafe(`alter role ${APP_ROLE} with password '${scramVerifier(p.appPassword)}'`);
+      return p;
+    });
+    log("app_user ready");
+    return out;
+  } finally {
+    await sql.end();
+  }
+}
+
+/**
+ * Claims today's purge run: true for exactly one caller per ~day, across replicas.
+ * `release` hands the claim back after a failed run so the next tick retries.
+ */
+export async function claimPurge(sql: postgres.Sql): Promise<boolean> {
+  const rows = await sql`
+    update _launcher set value = now()::text
+    where name = 'purge_last_run' and value::timestamptz < now() - interval '23 hours'
+    returning 1`;
+  return rows.length === 1;
+}
+
+export async function releasePurge(sql: postgres.Sql): Promise<void> {
+  await sql`update _launcher set value = '-infinity' where name = 'purge_last_run'`;
+}
