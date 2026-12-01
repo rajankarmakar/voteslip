@@ -40,6 +40,7 @@ The app only ever touches data through `withUser()` in `lib/db/tenant.ts`.
 ## Storage and rate limits (production)
 
 - **Cloudflare R2:** private bucket, API token scoped to that bucket (Object Read & Write), set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` and leave `R2_ENDPOINT` empty. CORS: `GET, PUT` from your app origin only, header `content-type` (spec §14.1).
+- **Railway Bucket** (instead of R2): in the web service add `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `ENDPOINT`, `REGION` as references to the Bucket (`${{Bucket.BUCKET}}` …). `bun start` sets the CORS rule itself.
 - **Upstash Redis:** set `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`. Rate limits fail closed if missing.
 
 Checks: `bun run check` (typecheck + lint + build), `bun test`, `bun run audit`.
