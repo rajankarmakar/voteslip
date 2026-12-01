@@ -1,6 +1,0 @@
-{
-  "$schema": "https://railway.com/railway.schema.json",
-  "deploy": {
-    "preDeployCommand": "sh -c 'MIGRATE_URL=\"$DATABASE_URL\" bun scripts/migrate.ts'"
-  }
-}

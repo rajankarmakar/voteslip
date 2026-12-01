@@ -2,9 +2,10 @@ import "server-only";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
+import { sslFor } from "./ssl";
 
 // RAW CLIENT. Only lib/db/tenant.ts may import this (ESLint enforces it).
-// Connects as app_user (NOBYPASSRLS) via Neon's pooled endpoint.
+// Connects as app_user (NOBYPASSRLS).
 
 const globalForDb = globalThis as unknown as { pg?: postgres.Sql };
 
@@ -16,10 +17,10 @@ function connect() {
     globalForDb.pg ??
     postgres(url, {
       max: 5,
-      prepare: false, // required by PgBouncer transaction pooling (Neon pooler)
+      prepare: false, // safe behind PgBouncer-style poolers too
       idle_timeout: 20,
       connect_timeout: 10,
-      ssl: ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname) ? false : "require",
+      ssl: sslFor(url),
     });
   if (process.env.NODE_ENV !== "production") globalForDb.pg = pg;
   return drizzle(pg, { schema });
