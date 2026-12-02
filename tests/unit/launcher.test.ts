@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { sslFor } from "@/lib/db/ssl";
-import { appOrigin, appUrlFrom, childEnv, isOwnerUrl, scramVerifier } from "../../scripts/launcher";
+import { appOrigin, appUrlFrom, childEnv, isOwnerUrl, scramVerifier, workerCount } from "../../scripts/launcher";
 
 const OWNER = "postgresql://postgres:s3cr%40t@postgres.railway.internal:5432/railway";
 
@@ -48,5 +48,14 @@ describe("sslFor", () => {
   test("DATABASE_SSL overrides", () => {
     expect(sslFor(OWNER, { DATABASE_SSL: "require" })).toBe("require");
     expect(sslFor("postgres://u@db.example.com/d", { DATABASE_SSL: "disable" })).toBe(false);
+  });
+  test("slip workers: one per CPU minus one for Next.js, 1..8; SLIP_WORKERS overrides", () => {
+    expect(workerCount({}, 1)).toBe(1);
+    expect(workerCount({}, 2)).toBe(1);
+    expect(workerCount({}, 4)).toBe(3);
+    expect(workerCount({}, 32)).toBe(8);
+    expect(workerCount({ SLIP_WORKERS: "0" }, 8)).toBe(0);
+    expect(workerCount({ SLIP_WORKERS: "12" }, 2)).toBe(12);
+    expect(workerCount({ SLIP_WORKERS: "lots" }, 4)).toBe(3);
   });
 });

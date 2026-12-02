@@ -11,6 +11,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { SlipText } from "@/lib/pdf/slip";
 
 export const gender = pgEnum("gender", ["male", "female"]);
 // "reviewed" is retired (migration 0012) but stays in the Postgres enum, which cannot drop values.
@@ -94,6 +95,38 @@ export const imageUploads = pgTable("image_uploads", {
   sizeBytes: integer("size_bytes").notNull(),
   r2Key: text("r2_key").notNull(),
   createdAt: createdAt(),
+});
+
+/** What a slip job prints (migration 0014): the list's details when it was asked for. */
+export type JobSpec = { perPage: PerPage; text: SlipText; qrUrl: string; posterKey: string | null };
+export type SlipJobStatus = "queued" | "done" | "failed";
+export type SlipPartStatus = "queued" | "running" | "done" | "failed";
+
+/** One list's slip PDFs (migration 0014): one job per list, split into parts. */
+export const slipJobs = pgTable("slip_jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: text("owner_id").notNull(),
+  documentId: uuid("document_id").notNull(),
+  fingerprint: text("fingerprint").notNull(),
+  spec: jsonb("spec").$type<JobSpec>().notNull(),
+  total: integer("total").notNull(),
+  status: text("status").$type<SlipJobStatus>().notNull().default("queued"),
+  error: text("error"),
+  createdAt: createdAt(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+});
+
+export const slipParts = pgTable("slip_parts", {
+  jobId: uuid("job_id").notNull(),
+  ownerId: text("owner_id").notNull(),
+  part: integer("part").notNull(),
+  start: integer("start").notNull(),
+  count: integer("count").notNull(),
+  status: text("status").$type<SlipPartStatus>().notNull().default("queued"),
+  attempts: integer("attempts").notNull().default(0),
+  claimedAt: timestamp("claimed_at", { withTimezone: true }),
+  r2Key: text("r2_key"),
+  sizeBytes: integer("size_bytes"),
 });
 
 export const auditLog = pgTable("audit_log", {

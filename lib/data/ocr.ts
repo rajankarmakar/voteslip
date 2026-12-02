@@ -3,7 +3,8 @@ import { and, eq, inArray, max, sql } from "drizzle-orm";
 import { audit } from "@/lib/audit";
 import { voterDocuments, voters } from "@/lib/db/schema";
 import { withUser, type Tx } from "@/lib/db/tenant";
-import { presignGet } from "@/lib/r2";
+import { deleteObjects, presignGet } from "@/lib/r2";
+import { dropSlipJobOf } from "@/lib/data/slips";
 import { describeProblems, verifyList } from "@/lib/ocr/verify";
 import type { FinishOcr, SaveOcrPage } from "@/lib/validation/ocr";
 
@@ -64,12 +65,15 @@ export async function startProcessing(userId: string, documentId: string, restar
   const doc = await withUser(userId, async (tx) => {
     const d = await ownedDoc(tx, userId, documentId);
     if (!d || !(PROCESSABLE as readonly string[]).includes(d.status)) return null;
+    // The boxes are about to change: the list's slip PDFs go with the old ones.
+    const slipKeys = await dropSlipJobOf(tx, userId, d.id);
     if (restart) await tx.delete(voters).where(and(eq(voters.documentId, d.id), eq(voters.ownerId, userId)));
     await tx.update(voterDocuments).set({ status: "processing", problem: null }).where(eq(voterDocuments.id, d.id));
     await audit(tx, userId, restart ? "ocr.restart" : "ocr.start", "voter_documents", d.id, ip);
-    return d;
+    return { ...d, slipKeys };
   });
   if (!doc) return null;
+  if (doc.slipKeys.length) await deleteObjects(doc.slipKeys);
   return { pdfUrl: await presignGet(doc.key, 300) };
 }
 

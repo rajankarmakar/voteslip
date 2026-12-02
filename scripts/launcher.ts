@@ -57,6 +57,19 @@ export function appOrigin(env: Env): string | undefined {
   return undefined;
 }
 
+/**
+ * How many slip workers (scripts/worker.ts) to run: SLIP_WORKERS when set (0 turns them off),
+ * else one per CPU, leaving one for Next.js, at most 8.
+ */
+export function workerCount(env: Env, cpus: number): number {
+  const set = env.SLIP_WORKERS?.trim();
+  if (set) {
+    const n = Number(set);
+    if (Number.isInteger(n) && n >= 0 && n <= 64) return n;
+  }
+  return Math.max(1, Math.min(8, cpus - 1));
+}
+
 export const randomSecret = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
 
 /**
