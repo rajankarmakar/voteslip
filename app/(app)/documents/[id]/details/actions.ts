@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { ipHash } from "@/lib/audit";
 import { removePoster, updateListDetails } from "@/lib/data/lists";
+import { getSlipJob, requestSlips, slipDownloads, type SlipDownload, type SlipJobView } from "@/lib/data/slips";
 import { allow } from "@/lib/ratelimit";
 import { documentIdSchema } from "@/lib/validation/documents";
 import { listDetailsSchema } from "@/lib/validation/slip";
@@ -38,4 +39,30 @@ export async function removePosterAction(raw: unknown): Promise<{ ok: boolean }>
   const ok = await removePoster(userId, id.data, ip);
   if (ok) revalidatePath(`/documents/${id.data}/details`);
   return { ok };
+}
+
+/** Ask for the list's slip PDFs (reused when nothing changed). */
+export async function requestSlipsAction(raw: unknown): Promise<{ ok: true; job: SlipJobView } | { ok: false; error: string }> {
+  const userId = await requireUser();
+  const id = documentIdSchema.safeParse(raw);
+  if (!id.success) return { ok: false, error: "invalid_request" };
+  const ip = await ipHash();
+  if (!(await allow("slips", userId, ip))) return { ok: false, error: "rate_limited" };
+  return { ok: true, job: await requestSlips(userId, id.data, ip) };
+}
+
+/** Progress, polled while the workers make the PDFs. */
+export async function slipJobAction(raw: unknown): Promise<SlipJobView | null> {
+  const userId = await requireUser();
+  const id = documentIdSchema.safeParse(raw);
+  if (!id.success) return null;
+  return getSlipJob(userId, id.data);
+}
+
+/** Fresh 5-minute download links, made at the moment of the click. */
+export async function slipDownloadsAction(raw: unknown): Promise<SlipDownload[] | null> {
+  const userId = await requireUser();
+  const id = documentIdSchema.safeParse(raw);
+  if (!id.success) return null;
+  return slipDownloads(userId, id.data);
 }

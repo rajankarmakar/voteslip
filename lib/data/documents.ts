@@ -4,7 +4,7 @@ import { clampPage, DEFAULT_PAGE_SIZE, offsetOf } from "@/lib/pagination";
 import { audit } from "@/lib/audit";
 import { voterDocuments, voters } from "@/lib/db/schema";
 import { withUser } from "@/lib/db/tenant";
-import { deleteObjects } from "@/lib/r2";
+import { deleteObjects, deletePrefix } from "@/lib/r2";
 import type { DocumentFilters } from "@/lib/validation/documents";
 
 
@@ -94,8 +94,9 @@ export async function deleteDocuments(userId: string, documentIds: string[], ip?
   );
   if (docs.length === 0) return 0;
 
-  // The PDFs and posters; idempotent: missing objects are fine.
+  // The PDFs, posters and slip PDFs; idempotent: missing objects are fine.
   await deleteObjects(docs.flatMap((d) => (d.poster ? [d.key, d.poster] : [d.key])));
+  await Promise.all(docs.map((d) => deletePrefix(`u/${userId}/slips/${d.id}/`)));
   return withUser(userId, async (tx) => {
     const deleted = await tx
       .delete(voterDocuments)

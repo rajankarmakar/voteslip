@@ -58,9 +58,24 @@ export async function presignPut(key: string, contentType: string, size: number,
   return { url, headers: { "Content-Type": contentType } };
 }
 
-/** Presigned GET, only after the caller loaded the record under withUser. */
-export async function presignGet(key: string, expiresIn = 120) {
-  return getSignedUrl(s3(), new GetObjectCommand({ Bucket: bucket(), Key: key }), { expiresIn });
+/**
+ * Presigned GET, only after the caller loaded the record under withUser. With `downloadAs`,
+ * the browser saves the file under that name instead of opening it.
+ */
+export async function presignGet(key: string, expiresIn = 120, downloadAs?: string) {
+  const disposition = downloadAs
+    ? `attachment; filename="${downloadAs.replace(/[^A-Za-z0-9._-]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(downloadAs)}`
+    : undefined;
+  return getSignedUrl(
+    s3(),
+    new GetObjectCommand({ Bucket: bucket(), Key: key, ResponseContentDisposition: disposition }),
+    { expiresIn },
+  );
+}
+
+/** Server-side upload (slip PDFs made by the workers). */
+export async function putObject(key: string, body: Uint8Array, contentType: string) {
+  await s3().send(new PutObjectCommand({ Bucket: bucket(), Key: key, Body: body, ContentType: contentType }));
 }
 
 export async function headObject(key: string): Promise<{ size: number; contentType?: string } | null> {
