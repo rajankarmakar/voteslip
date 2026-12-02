@@ -282,10 +282,9 @@ export function frameOperators(spec: SlipSpec, poster: { width: number; height: 
     ops.push(...text(f, lx + (lw - f.width) / 2, baseline(fStyle, footerTop, footerLh, f.size)));
   }
 
-  // The voter box frame: border 3, padding 6 × 12. The government box goes inside, unchanged.
-  const boxRect: Rect = { x: lx, y: footerTop + c.fgap, w: lw, h: top - (footerTop + c.fgap) };
-  ops.push(...border(boxRect, 3));
-  const voterArea: Rect = { x: boxRect.x + 3 + 12, y: boxRect.y + 3 + 6, w: boxRect.w - 30, h: boxRect.h - 18 };
+  // The voter box area: no frame of our own. The government box is copied in unchanged and
+  // keeps its own border, so a second frame here would double it.
+  const voterArea: Rect = { x: lx, y: footerTop + c.fgap, w: lw, h: top - (footerTop + c.fgap) };
 
   // ---- right column: badge, then the QR + poster panel
   const badgeStyle: TextStyle = { family: "serif", weight: 900, size: c.fbadge };
