@@ -13,9 +13,8 @@ export default async function SettingsPage() {
   const userId = await requireUserOrNotFound();
   const [{ uiLang, ...profile }, user, { t }] = await Promise.all([getProfile(userId), currentUser(), getUi(userId)]);
   const email = user?.primaryEmailAddress?.emailAddress ?? user?.emailAddresses[0]?.emailAddress ?? null;
-  // Until a name is saved here: the one typed at sign-up, or the Google account's.
-  const signUpName = user?.unsafeMetadata?.fullName;
-  const clerkName = (typeof signUpName === "string" && signUpName.trim()) || [user?.firstName, user?.lastName].filter(Boolean).join(" ") || null;
+  // Until a name is saved here: the Google account's.
+  const clerkName = [user?.firstName, user?.lastName].filter(Boolean).join(" ") || null;
   const named = { ...profile, fullName: profile.fullName || clerkName?.slice(0, 100) || null };
   return (
     <div className="flex max-w-[760px] flex-col gap-5">
