@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_PDF_BYTES } from "@/lib/files";
+import { MAX_IMAGE_BYTES, MAX_PDF_BYTES } from "@/lib/files";
 import { cleanText, toAsciiDigits } from "@/lib/text";
 
 export const ELECTION_TYPES = ["union_parishad", "upazila_parishad", "pourashava", "city_corporation", "national"] as const;
@@ -33,6 +33,7 @@ export const pdfUploadInitSchema = z
     unionId: optionalId,
     wardNo: z.number().int().min(1).max(99).nullable().optional(),
     areaName: shortText(120),
+    centerName: shortText(120),
     areaNo: z
       .string()
       .transform((s) => toAsciiDigits(cleanText(s)))
@@ -47,3 +48,17 @@ export const pdfUploadInitSchema = z
 export type PdfUploadInit = z.infer<typeof pdfUploadInitSchema>;
 
 export const uploadCompleteSchema = z.object({ documentId: z.uuid() }).strict();
+
+/** POST /api/uploads/init for a list's poster (re-encoded to JPEG in the browser). */
+export const posterUploadInitSchema = z
+  .object({
+    kind: z.literal("poster"),
+    documentId: z.uuid(),
+    contentType: z.literal("image/jpeg"),
+    size: z.number().int().positive().max(MAX_IMAGE_BYTES),
+  })
+  .strict();
+
+export type PosterUploadInit = z.infer<typeof posterUploadInitSchema>;
+
+export const posterUploadCompleteSchema = z.object({ uploadId: z.uuid() }).strict();

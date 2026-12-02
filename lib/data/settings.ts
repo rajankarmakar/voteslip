@@ -9,7 +9,15 @@ export async function getSettings(userId: string): Promise<SettingsInput> {
     tx.select().from(userSettings).where(eq(userSettings.ownerId, userId)).limit(1),
   );
   if (!row) return DEFAULT_SETTINGS;
-  return { digits: row.digits, ocrLang: row.ocrLang, retentionDays: row.retentionDays };
+  return {
+    digits: row.digits,
+    ocrLang: row.ocrLang,
+    retentionDays: row.retentionDays,
+    slipLine1: row.slipLine1,
+    slipLine2: row.slipLine2,
+    slipFooter: row.slipFooter,
+    perPage: row.perPage,
+  };
 }
 
 /** Upsert inside an existing withUser transaction. `input` must already be Zod-validated. */

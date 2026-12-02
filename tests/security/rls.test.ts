@@ -51,8 +51,8 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
         values (${A}, 'male', ${"u/" + A + "/pdf/" + crypto.randomUUID()}, 1000) returning id`;
       await tx`insert into voters (owner_id, document_id, serial_no, read_serial, page_no, bbox)
         values (${A}, ${d.id}, 1, 1, 3, '{"x":0,"y":0,"w":1,"h":1}')`;
-      await tx`insert into image_uploads (owner_id, kind, content_type, size_bytes, r2_key)
-        values (${A}, 'poster', 'image/jpeg', 100, ${"u/" + A + "/poster/" + crypto.randomUUID()})`;
+      await tx`insert into image_uploads (owner_id, document_id, kind, content_type, size_bytes, r2_key)
+        values (${A}, ${d.id}, 'poster', 'image/jpeg', 100, ${"u/" + A + "/poster/" + crypto.randomUUID()})`;
       await tx`insert into user_settings (owner_id, digits) values (${A}, 'en')`;
       return d.id as string;
     });
@@ -113,6 +113,26 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
       as(B, (tx) => tx`insert into voters (owner_id, document_id, serial_no, read_serial, page_no, bbox)
         values (${B}, ${docA}, 2, 2, 1, '{"x":0,"y":0,"w":1,"h":1}')`),
     ).rejects.toThrow(/foreign key/);
+  });
+
+  test("poster upload pointing at another tenant's list → FK error (migration 0013)", async () => {
+    await expect(
+      as(B, (tx) => tx`insert into image_uploads (owner_id, document_id, kind, content_type, size_bytes, r2_key)
+        values (${B}, ${docA}, 'poster', 'image/jpeg', 100, ${"u/" + B + "/poster/" + crypto.randomUUID()})`),
+    ).rejects.toThrow(/foreign key/);
+  });
+
+  test("public QR lookup returns only the poster key, for one exact code", async () => {
+    const [{ qr_code }] = await owner`update voter_documents set status = 'uploaded' where id = ${docA} returning qr_code`;
+    // No tenant set: the list itself stays invisible, the function answers for that code only.
+    const [{ n }] = await as(null, (tx) => tx`select count(*)::int as n from voter_documents where qr_code = ${qr_code}`);
+    expect(n).toBe(0);
+    const rows = await as(null, (tx) => tx`select * from poster_for_code(${qr_code})`);
+    expect(rows.length).toBe(1);
+    expect(Object.keys(rows[0])).toEqual(["poster_key"]);
+    for (const probe of ["%", ".*", qr_code.slice(0, 15), qr_code.toUpperCase()]) {
+      expect((await as(null, (tx) => tx`select * from poster_for_code(${probe})`)).length).toBe(0);
+    }
   });
 
   test("voters hold box positions and serials only: no voter text column exists (migration 0012)", async () => {

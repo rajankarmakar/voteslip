@@ -2,8 +2,8 @@ import { auth } from "@clerk/nextjs/server";
 import { ipHash } from "@/lib/audit";
 import { jsonError, jsonOk, readJson, sameOrigin } from "@/lib/http";
 import { allow } from "@/lib/ratelimit";
-import { createPdfUpload } from "@/lib/uploads";
-import { pdfUploadInitSchema } from "@/lib/validation/upload";
+import { createPdfUpload, createPosterUpload } from "@/lib/uploads";
+import { pdfUploadInitSchema, posterUploadInitSchema } from "@/lib/validation/upload";
 
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return jsonError(403, "forbidden");
@@ -15,10 +15,13 @@ export async function POST(req: Request) {
 
   const body = await readJson(req);
   const pdf = pdfUploadInitSchema.safeParse(body);
-  if (!pdf.success) return jsonError(400, "invalid_request");
+  const poster = pdf.success ? null : posterUploadInitSchema.safeParse(body);
+  if (!pdf.success && !poster?.success) return jsonError(400, "invalid_request");
 
   try {
-    return jsonOk(await createPdfUpload(userId, pdf.data, ip), 201);
+    if (pdf.success) return jsonOk(await createPdfUpload(userId, pdf.data, ip), 201);
+    const r = await createPosterUpload(userId, poster!.data!, ip);
+    return r ? jsonOk(r, 201) : jsonError(404, "not_found");
   } catch {
     return jsonError(500, "server_error");
   }

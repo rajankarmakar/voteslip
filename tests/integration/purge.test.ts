@@ -163,14 +163,23 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
       const bOld = await doc(B, { ageDays: 91 }); // B has no settings: default 90 → purge
       const bKeep = await doc(B, { ageDays: 89 });
 
-      // A stale image upload (stored, never completed), inserted 2 hours old by the owner role.
-      const imgKey = r2.newObjectKey(B, "poster");
-      const put = await r2.presignPut(imgKey, "image/jpeg", jpeg.length);
-      await fetch(put.url, { method: "PUT", body: new Blob([jpeg]), headers: put.headers });
+      const storeJpeg = async (user: string) => {
+        const key = r2.newObjectKey(user, "poster");
+        const put = await r2.presignPut(key, "image/jpeg", jpeg.length);
+        await fetch(put.url, { method: "PUT", body: new Blob([jpeg]), headers: put.headers });
+        return key;
+      };
+      // A stale poster upload (stored, never completed) on a kept list, inserted 2 hours old by the owner role.
+      const imgKey = await storeJpeg(B);
       const [imgRow] = await owner`
-        insert into image_uploads (owner_id, kind, content_type, size_bytes, r2_key, created_at)
-        values (${B}, 'poster', 'image/jpeg', ${jpeg.length}, ${imgKey}, now() - interval '2 hours')
+        insert into image_uploads (owner_id, document_id, kind, content_type, size_bytes, r2_key, created_at)
+        values (${B}, ${bKeep.id}, 'poster', 'image/jpeg', ${jpeg.length}, ${imgKey}, now() - interval '2 hours')
         returning r2_key`;
+      // Attached posters: the due list's goes with it, the kept list's stays.
+      const aOldPoster = await storeJpeg(A);
+      const aKeepPoster = await storeJpeg(A);
+      await owner`update voter_documents set poster_key = ${aOldPoster} where id = ${aOld.id}`;
+      await owner`update voter_documents set poster_key = ${aKeepPoster} where id = ${aKeep.id}`;
 
       const { purgeExpired } = await import("@/lib/purge");
       // Global job: stale pending rows left by earlier test runs may be purged too.
@@ -181,8 +190,8 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
       const ids = async (u: string) => (await tenant.withUser(u, (tx) => tx.select({ id: s.voterDocuments.id }).from(s.voterDocuments))).map((r) => r.id).sort();
       expect(await ids(A)).toEqual([aKeep.id, aPendingNew.id].sort());
       expect(await ids(B)).toEqual([bKeep.id]);
-      for (const k of [aOld.key, aPendingOld.key, bOld.key, imgRow.r2_key]) expect(await r2.headObject(k)).toBeNull();
-      for (const k of [aKeep.key, bKeep.key]) expect(await r2.headObject(k)).not.toBeNull();
+      for (const k of [aOld.key, aOldPoster, aPendingOld.key, bOld.key, imgRow.r2_key]) expect(await r2.headObject(k)).toBeNull();
+      for (const k of [aKeep.key, aKeepPoster, bKeep.key]) expect(await r2.headObject(k)).not.toBeNull();
 
       expect(await purgeExpired()).toEqual({ documents: 0, images: 0 }); // nothing left due
     });

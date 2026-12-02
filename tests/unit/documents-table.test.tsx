@@ -44,7 +44,8 @@ test("checkboxes for each row and select-all; markup in names stays text", () =>
   expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
   expect(html).toContain("৬৬"); // Bangla digits
   expect(html).not.toContain("নির্বাচিত মুছুন"); // bar only appears once something is selected
-  // only the uploaded list opens (to OCR); pending and processed lists have no link
-  expect(html.match(/দেখুন/g)?.length).toBe(1);
+  // the uploaded list opens to box finding, the ready one to its slip details; pending has no link
+  expect(html.match(/দেখুন/g)?.length).toBe(2);
   expect(html).toContain(`/documents/${row(1, null).id}/process`);
+  expect(html).toContain(`/documents/${row(3, null).id}/details`);
 });

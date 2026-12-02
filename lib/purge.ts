@@ -3,7 +3,9 @@ import { sql } from "drizzle-orm";
 import { withNoTenant } from "@/lib/db/tenant";
 import { deleteObjects } from "@/lib/r2";
 
-type Due = { kind: "document" | "image"; id: string; r2_key: string };
+// "poster" rows are a due list's poster object (migration 0013): storage only, the list row
+// goes with its "document" row.
+type Due = { kind: "document" | "poster" | "image"; id: string; r2_key: string };
 
 const BATCH = 200;
 const MAX_ROUNDS = 25; // ≤ 10,000 rows per run; the next daily run continues

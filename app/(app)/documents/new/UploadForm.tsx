@@ -149,6 +149,7 @@ export function UploadForm({ divisions, digits }: { divisions: GeoOption[]; digi
         unionId: num("unionId"),
         wardNo: num("wardNo"),
         areaName: String(fd.get("areaName") ?? ""),
+        centerName: String(fd.get("centerName") ?? ""),
         areaNo: String(fd.get("areaNo") ?? ""),
         gender: fd.get("gender"),
       });
@@ -223,6 +224,11 @@ export function UploadForm({ divisions, digits }: { divisions: GeoOption[]; digi
             <GeoSelect label="ইউনিয়ন" name="unionId" options={opts.union} value={geo.union} onChange={(v) => pickGeo("union", v)} />
           </div>
         )}
+
+        <label className="lbl">
+          কেন্দ্রের নাম
+          <input className="in" type="text" name="centerName" maxLength={120} />
+        </label>
 
         <div className="row">
           <div className="col">
