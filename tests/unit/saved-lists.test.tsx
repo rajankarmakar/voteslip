@@ -17,7 +17,7 @@ mock.module("@/app/(app)/actions", () =>
   Object.fromEntries(
     [
       "startScanAction", "saveScanPageAction", "finishScanAction", "listDetailsAction", "saveListAction",
-      "saveDefaultsAction", "setPosterAction", "createListAction", "deleteListAction", "requestSlipsAction", "slipJobsAction",
+      "saveDefaultsAction", "setPosterAction", "createListAction", "galleryAction", "deleteFileAction", "deleteListAction", "requestSlipsAction", "slipJobsAction",
       "slipDownloadsAction",
     ].map((k) => [k, never]),
   ),

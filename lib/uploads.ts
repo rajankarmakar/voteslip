@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { audit } from "@/lib/audit";
 import { files, userSettings, voterDocuments, type FileKind } from "@/lib/db/schema";
 import { DEFAULT_SLIP_TEXT } from "@/lib/validation/slip";
@@ -147,6 +147,9 @@ async function useFile(tx: Tx, userId: string, fileId: string, kind: FileKind) {
  * A new list from one of the user's ready gallery PDFs. It starts with the user's slip
  * defaults (settings), then keeps its own copy. null for an unknown file, another user's,
  * an image, or one still pending, alike.
+ *
+ * When another of the user's lists on the same PDF passed its check, its boxes are copied:
+ * same file, same boxes, so the new list is ready to print without a scan.
  */
 export async function createList(userId: string, input: NewList, ip?: string | null): Promise<string | null> {
   const { fileId, fileName, ...meta } = input;
@@ -168,6 +171,24 @@ export async function createList(userId: string, input: NewList, ip?: string | n
       .values({ ownerId: userId, ...(defaults ?? DEFAULT_SLIP_TEXT), ...meta, fileId: file.id, fileName: fileName || file.fileName, status: "uploaded" })
       .returning({ id: voterDocuments.id });
     await audit(tx, userId, "document.create", "voter_documents", row.id, ip);
+
+    const [scanned] = await tx
+      .select({ id: voterDocuments.id, pageCount: voterDocuments.pageCount, expectedCount: voterDocuments.expectedCount })
+      .from(voterDocuments)
+      .where(and(eq(voterDocuments.ownerId, userId), eq(voterDocuments.fileId, file.id), eq(voterDocuments.status, "ocr_done")))
+      .orderBy(desc(voterDocuments.createdAt))
+      .limit(1);
+    if (scanned) {
+      await tx.execute(sql`
+        insert into voters (owner_id, document_id, serial_no, read_serial, page_no, bbox)
+        select owner_id, ${row.id}, serial_no, read_serial, page_no, bbox from voters
+        where document_id = ${scanned.id} and owner_id = ${userId}`);
+      await tx
+        .update(voterDocuments)
+        .set({ status: "ocr_done", pageCount: scanned.pageCount, expectedCount: scanned.expectedCount })
+        .where(eq(voterDocuments.id, row.id));
+      await audit(tx, userId, "scan.copied", "voter_documents", row.id, ip);
+    }
     return row.id;
   });
 }

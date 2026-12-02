@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { GalleryItem } from "@/lib/data/files";
 import type { ListDetailsView } from "@/lib/data/lists";
 import { fmtDigits } from "@/lib/text";
 import { SLIP_LIMITS } from "@/lib/validation/slip";
 import { listDetailsAction, saveListAction, setPosterAction } from "../actions";
+import { FilePicker } from "./FilePicker";
 import { SlipPreview } from "./SlipPreview";
 import { preparePoster, uploadError, uploadPoster } from "./upload";
 
@@ -29,6 +31,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
   const [loaded, setLoaded] = useState<ListDetailsView | null | undefined>(undefined);
   const [form, setForm] = useState<Form | null>(null);
   const [posterUrl, setPosterUrl] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -89,6 +92,18 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
     }
   }
 
+  /** A picture from the gallery: nothing uploaded, the stored image is shared. */
+  async function pickGalleryPoster(item: GalleryItem) {
+    setPicking(false);
+    setMessage(null);
+    setBusy(true);
+    const r = await setPosterAction({ documentId, fileId: item.id }).catch(() => null);
+    setBusy(false);
+    if (!r?.ok) return setMessage({ ok: false, text: "ছবি দেওয়া যায়নি। আবার চেষ্টা করুন।" });
+    setPosterUrl(item.url);
+    router.refresh();
+  }
+
   async function removePoster() {
     setBusy(true);
     const r = await setPosterAction({ documentId, fileId: null }).catch(() => null);
@@ -144,9 +159,16 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
         </fieldset>
         <div className="flex flex-col gap-2">
           <span className="lbl">পোস্টার</span>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {posterUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={posterUrl} alt="" className="h-11 w-8 rounded object-cover" />
+            )}
             <button type="button" className="btn o" onClick={() => posterRef.current?.click()} disabled={busy}>
-              {posterUrl ? "ছবি বদলান" : "ছবি দিন"}
+              {posterUrl ? "নতুন ছবি" : "ছবি দিন"}
+            </button>
+            <button type="button" className="btn o" onClick={() => setPicking(true)} disabled={busy}>
+              আগের ছবি
             </button>
             {posterUrl && (
               <button type="button" className="btn o" onClick={removePoster} disabled={busy}>
@@ -202,6 +224,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
           </a>
         </p>
       </div>
+      {picking && <FilePicker kind="image" digits={digits} onPick={pickGalleryPoster} onClose={() => setPicking(false)} />}
     </div>
   );
 }

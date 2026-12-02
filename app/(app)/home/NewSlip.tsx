@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { MAX_PDF_BYTES, sniff } from "@/lib/files";
 import { fmtDigits, fmtNumber } from "@/lib/text";
 import { DEFAULT_LIST_PLACE, SLIP_LIMITS, type SlipText } from "@/lib/validation/slip";
-import { requestSlipsAction, saveDefaultsAction, saveListAction } from "../actions";
+import type { GalleryItem } from "@/lib/data/files";
+import { requestSlipsAction, saveDefaultsAction, saveListAction, setPosterAction } from "../actions";
+import { FilePicker } from "./FilePicker";
 import { scanError, scanList, type ScanProgress } from "./scan";
 import { SlipPreview } from "./SlipPreview";
-import { preparePoster, uploadError, uploadListPdf, uploadPoster } from "./upload";
+import { listFromFile, preparePoster, uploadError, uploadListPdf, uploadPoster, type NewListResult } from "./upload";
 
 type Scan =
   | { k: "idle" }
@@ -26,10 +28,14 @@ const ACTION_ERRORS: Record<string, string> = {
 const input = "in";
 const WARDS = Array.from({ length: 99 }, (_, i) => i + 1);
 
+/** The poster: a new picture (uploaded on "make"), or one already in the gallery. */
+type Poster = { k: "new"; blob: Blob; url: string; name: string } | { k: "gallery"; fileId: string; url: string | null; name: string };
+
 /**
- * "নতুন স্লিপ": one voter list PDF at a time. Picking it uploads it and starts reading its boxes
- * right away; meanwhile the user types the list's centre, area and ward, the slip text and
- * poster. "পিডিএফ তৈরি করুন" saves it all and asks the workers for the slip PDF.
+ * "নতুন স্লিপ": one voter list PDF at a time, uploaded now or picked from the gallery (uploaded
+ * before). A new upload's boxes are read right away; a PDF already checked once is ready at
+ * once. Meanwhile the user types the list's centre, area and ward, the slip text and poster.
+ * "পিডিএফ তৈরি করুন" saves it all and asks the workers for the slip PDF.
  */
 export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; digits: "bn" | "en"; ocrLang: "ben" | "ben+eng" }) {
   const router = useRouter();
@@ -38,7 +44,8 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
   const stopRef = useRef(false);
   const n = (v: number) => fmtNumber(v, digits);
 
-  const [file, setFile] = useState<File | null>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [picker, setPicker] = useState<"pdf" | "image" | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [documentId, setDocumentId] = useState<string | null>(null);
@@ -50,7 +57,7 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
   const [wardNo, setWardNo] = useState(String(DEFAULT_LIST_PLACE.wardNo));
 
   const [text, setText] = useState(defaults);
-  const [poster, setPoster] = useState<{ blob: Blob; url: string; name: string } | null>(null);
+  const [poster, setPoster] = useState<Poster | null>(null);
   const [posterError, setPosterError] = useState<string | null>(null);
 
   const [busy, setBusy] = useState(false);
@@ -73,14 +80,32 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
     if (!f || working) return;
     if (f.size > MAX_PDF_BYTES) return setFileError("ফাইল ২৫ MB-এর বেশি।");
     if (sniff(new Uint8Array(await f.slice(0, 8).arrayBuffer())) !== "pdf") return setFileError("এটি পিডিএফ ফাইল নয়।");
-    setFile(f);
+    await start(f.name, () => uploadListPdf(f, gender, (pct) => setScan({ k: "uploading", pct })));
+  }
+
+  /** A PDF from the gallery: no upload; no scan either when it was checked before. */
+  async function pickPdf(item: GalleryItem) {
+    setPicker(null);
+    setFileError(null);
+    setMessage(null);
+    if (working) return;
+    await start(item.fileName ?? "ভোটার তালিকা", () => listFromFile(item.id, gender, item.fileName));
+  }
+
+  async function start(name: string, makeList: () => Promise<NewListResult>) {
+    setFileName(name);
     setDocumentId(null);
     stopRef.current = false;
     let id: string;
     try {
       setScan({ k: "uploading", pct: 0 });
-      id = await uploadListPdf(f, gender, (pct) => setScan({ k: "uploading", pct }));
+      const made = await makeList();
+      id = made.documentId;
       setDocumentId(id);
+      if (made.scanned) {
+        setScan({ k: "ok", found: made.scanned.found, expected: made.scanned.expected });
+        return router.refresh();
+      }
     } catch (e) {
       return setScan({ k: "error", message: uploadError(e) });
     }
@@ -99,19 +124,30 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
     if (!f) return;
     const r = await preparePoster(f);
     if (!r.ok) return setPosterError(r.message);
-    if (poster) URL.revokeObjectURL(poster.url);
-    setPoster({ blob: r.blob, url: URL.createObjectURL(r.blob), name: f.name });
+    dropPoster();
+    setPoster({ k: "new", blob: r.blob, url: URL.createObjectURL(r.blob), name: f.name });
+  }
+
+  function pickGalleryPoster(item: GalleryItem) {
+    setPicker(null);
+    setPosterError(null);
+    dropPoster();
+    setPoster({ k: "gallery", fileId: item.id, url: item.url, name: item.fileName ?? "" });
+  }
+
+  function dropPoster() {
+    if (poster?.k === "new") URL.revokeObjectURL(poster.url);
+    setPoster(null);
   }
 
   function reset() {
-    setFile(null);
+    setFileName(null);
     setDocumentId(null);
     setScan({ k: "idle" });
     setCenterName(DEFAULT_LIST_PLACE.centerName);
     setAreaName(DEFAULT_LIST_PLACE.areaName);
     setWardNo(String(DEFAULT_LIST_PLACE.wardNo));
-    if (poster) URL.revokeObjectURL(poster.url);
-    setPoster(null);
+    dropPoster();
   }
 
   async function make() {
@@ -123,7 +159,8 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
         if (!r.ok) throw new Error(r.error ?? "server_error");
       };
       fail(await saveDefaultsAction(text));
-      if (poster) await uploadPoster(documentId, poster.blob, poster.name);
+      if (poster?.k === "new") await uploadPoster(documentId, poster.blob, poster.name);
+      if (poster?.k === "gallery") fail(await setPosterAction({ documentId, fileId: poster.fileId }));
       fail(
         await saveListAction({
           documentId,
@@ -145,7 +182,7 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
   const status = (() => {
     switch (scan.k) {
       case "uploading":
-        return { line: `আপলোড হচ্ছে… ${n(scan.pct)}%`, pct: scan.pct };
+        return { line: scan.pct > 0 ? `আপলোড হচ্ছে… ${n(scan.pct)}%` : "প্রস্তুত হচ্ছে…", pct: scan.pct };
       case "loading":
         return { line: scan.pct != null ? `${scan.what} ${n(scan.pct)}%` : scan.what, pct: scan.pct ?? 0 };
       case "page":
@@ -170,46 +207,51 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
         {/* 1. the list */}
         <div className="flex flex-col gap-2">
           <div className="font-semibold">১. ভোটার তালিকা (পিডিএফ)</div>
-          {!file ? (
-            <label
-              className="flex min-h-11 cursor-pointer items-center gap-3.5 rounded-xl border-2 border-dashed p-4"
-              style={{
-                borderColor: dragOver ? "var(--color-primary)" : "#8a8a84",
-                background: dragOver ? "var(--color-primary-tint)" : "#fafaf8",
-              }}
-              onDragOver={(e) => (e.preventDefault(), setDragOver(true))}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOver(false);
-                choose(e.dataTransfer.files[0]);
-              }}
-            >
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0f6b4f" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 16V4" />
-                <path d="M7 9l5-5 5 5" />
-                <path d="M4 20h16" />
-              </svg>
-              <span className="flex flex-col">
-                <span className="font-semibold">পিডিএফ টেনে আনুন বা বাছাই করুন</span>
-                <span className="sub text-[13px]">একবারে একটি তালিকা</span>
-              </span>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="application/pdf,.pdf"
-                className="sr-only"
-                onChange={(e) => {
-                  choose(e.target.files?.[0]);
-                  e.target.value = "";
+          {!fileName ? (
+            <>
+              <label
+                className="flex min-h-11 cursor-pointer items-center gap-3.5 rounded-xl border-2 border-dashed p-4"
+                style={{
+                  borderColor: dragOver ? "var(--color-primary)" : "#8a8a84",
+                  background: dragOver ? "var(--color-primary-tint)" : "#fafaf8",
                 }}
-              />
-            </label>
+                onDragOver={(e) => (e.preventDefault(), setDragOver(true))}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOver(false);
+                  choose(e.dataTransfer.files[0]);
+                }}
+              >
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0f6b4f" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 16V4" />
+                  <path d="M7 9l5-5 5 5" />
+                  <path d="M4 20h16" />
+                </svg>
+                <span className="flex flex-col">
+                  <span className="font-semibold">পিডিএফ টেনে আনুন বা বাছাই করুন</span>
+                  <span className="sub text-[13px]">একবারে একটি তালিকা</span>
+                </span>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  className="sr-only"
+                  onChange={(e) => {
+                    choose(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <button type="button" className="btn o self-start" onClick={() => setPicker("pdf")}>
+                আগে আপলোড করা তালিকা থেকে বাছুন
+              </button>
+            </>
           ) : (
             <div className="flex flex-col gap-3 rounded-xl p-3.5" style={{ background: "var(--color-ground)" }}>
               <div className="flex items-center gap-3">
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate font-semibold">{file.name}</span>
+                  <span className="truncate font-semibold">{fileName}</span>
                   {status && (
                     <span className="sub text-[13px]" aria-live="polite">
                       {status.line}
@@ -312,22 +354,27 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
               className="flex min-h-11 items-center gap-3 rounded-[10px] border border-[#c9c9c2] bg-white p-2.5 text-left"
               onClick={() => posterRef.current?.click()}
             >
-              {poster ? (
+              {poster?.url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={poster.url} alt="" className="h-[58px] w-11 rounded object-cover" />
               ) : (
                 <span className="h-[58px] w-11 rounded border border-dashed border-[#8a8a84] bg-[#f1f1ec]" />
               )}
               <span className="flex flex-col">
-                <span className="font-semibold">{poster ? "ছবি বদলান" : "ছবি দিন"}</span>
+                <span className="font-semibold">{poster ? "নতুন ছবি দিন" : "ছবি দিন"}</span>
                 <span className="sub text-[12px]">QR কোডে এই ছবি খুলবে</span>
               </span>
             </button>
-            {poster && (
-              <button type="button" className="sub self-start text-[13px] underline" onClick={() => (URL.revokeObjectURL(poster.url), setPoster(null))}>
-                ছবি সরান
+            <div className="flex gap-4">
+              <button type="button" className="sub self-start text-[13px] underline" onClick={() => setPicker("image")}>
+                আগের ছবি থেকে বাছুন
               </button>
-            )}
+              {poster && (
+                <button type="button" className="sub self-start text-[13px] underline" onClick={dropPoster}>
+                  ছবি সরান
+                </button>
+              )}
+            </div>
             {posterError && (
               <p role="alert" className="text-[13px] text-red-700">
                 {posterError}
@@ -403,6 +450,14 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
         </div>
         <p className="sub max-w-[448px] text-[13px]">তালিকা পড়া শেষ হলেই সব ভোটার ছাপা হবে — আলাদা যাচাই বা সম্পাদনার ধাপ নেই। ভোটারের বক্স তালিকা থেকে হুবহু বসে।</p>
       </div>
+      {picker && (
+        <FilePicker
+          kind={picker}
+          digits={digits}
+          onPick={picker === "pdf" ? pickPdf : pickGalleryPoster}
+          onClose={() => setPicker(null)}
+        />
+      )}
     </section>
   );
 }
