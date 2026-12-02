@@ -109,7 +109,7 @@ test("new slip form: centre, area and ward come after the second line and before
   expect(html).toContain(`value="${DEFAULT_SLIP_TEXT.slipFooter}"`);
   expect(html).toContain('value="বরকইট সরকারি প্রাথমিক বিদ্যালয়"');
   expect(html).toContain('value="শীতলপুর"');
-  expect(html).toMatch(/<option value="9" selected="">০৯<\/option>/);
+  expect(html).toMatch(/ওয়ার্ড<input[^>]*inputMode="numeric"[^>]*value="৯"/); // typed, shown in Bangla digits
 });
 
 test("new slip form: 6 per page starts selected (even if 4 was saved); only the list is needed to make", async () => {

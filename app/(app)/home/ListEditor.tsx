@@ -4,14 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { GalleryItem } from "@/lib/data/files";
 import type { ListDetailsView } from "@/lib/data/lists";
-import { fmtDigits } from "@/lib/text";
 import { SLIP_LIMITS } from "@/lib/validation/slip";
 import { listDetailsAction, saveListAction, setPosterAction } from "../actions";
 import { FilePicker } from "./FilePicker";
 import { SlipPreview } from "./SlipPreview";
+import { WardInput, wardValue } from "./WardInput";
 import { preparePoster, uploadError, uploadPoster } from "./upload";
 
-const WARDS = Array.from({ length: 99 }, (_, i) => i + 1);
 
 type Form = {
   centerName: string;
@@ -68,7 +67,8 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
   async function save() {
     setBusy(true);
     setMessage(null);
-    const r = await saveListAction({ documentId, details: form }).catch(() => null);
+    const details = { ...form!, wardNo: wardValue(form!.wardNo) };
+    const r = await saveListAction({ documentId, details }).catch(() => null);
     setBusy(false);
     if (!r?.ok) return setMessage({ ok: false, text: r?.error === "rate_limited" ? "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে চেষ্টা করুন।" : "সংরক্ষণ করা যায়নি।" });
     setMessage({ ok: true, text: "সংরক্ষিত হয়েছে" });
@@ -129,14 +129,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
         {field("ভোটার এলাকা", "areaName", SLIP_LIMITS.areaName)}
         <label className="lbl">
           ওয়ার্ড
-          <select className="in" value={form.wardNo} onChange={(e) => set({ wardNo: e.target.value })}>
-            <option value="">—</option>
-            {WARDS.map((w) => (
-              <option key={w} value={w}>
-                {fmtDigits(String(w).padStart(2, "0"), digits)}
-              </option>
-            ))}
-          </select>
+          <WardInput className="in" value={form.wardNo} onChange={(v) => set({ wardNo: v })} digits={digits} />
         </label>
         {field("নিচের লাইন (তৈরি করেছে)", "slipFooter", SLIP_LIMITS.footer, true)}
         <label className="lbl">
@@ -211,7 +204,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
             footer: form.slipFooter,
             centerName: form.centerName,
             areaName: form.areaName,
-            wardNo: form.wardNo ? Number(form.wardNo) : null,
+            wardNo: wardValue(form.wardNo),
           }}
           perPage={form.perPage}
           digits={digits}
