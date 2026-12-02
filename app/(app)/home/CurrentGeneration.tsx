@@ -144,7 +144,15 @@ function Row({
       <div className="min-w-0 flex-[1_1_260px]">
         <div className="flex flex-wrap items-baseline gap-x-2.5">
           <span className="font-semibold">{item.title}</span>
-          <time dateTime={new Date(item.at).toISOString()} title={clock(item.at)} className="text-[12px] text-[var(--color-muted)]">
+          <time
+            dateTime={new Date(item.at).toISOString()}
+            title={clock(item.at)}
+            className="inline-flex items-center gap-1 self-center rounded-full bg-[#e8f0fb] px-2.5 py-0.5 text-[12px] font-semibold text-[#1f4f8a]"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </svg>
             {when}
           </time>
         </div>
