@@ -2,18 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useSignIn } from "@clerk/nextjs";
 import { useT } from "@/lib/i18n/client";
 import { cleanCode } from "@/lib/validation/auth";
-import { AuthCard, Brand, clerkCode, CodeInput, ErrorAlert, GoogleButton, goToApp, OrLine, PasswordInput } from "../ui";
+import { AuthCard, Brand, clerkCode, CodeInput, ErrorAlert, GoogleButton, enterIfSignedIn, goToApp, OrLine, PasswordInput } from "../ui";
 
 // Clerk error codes we explain in our own words; anything else gets the general message.
 const WRONG = new Set(["form_identifier_not_found", "form_password_incorrect", "form_param_format_invalid", "form_password_pwned"]);
 
 export function SignInForm() {
   const { signIn, fetchStatus } = useSignIn();
-  const router = useRouter();
   const t = useT();
   const [error, setError] = useState<string | null>(null);
   const busy = fetchStatus === "fetching";
@@ -29,7 +27,7 @@ export function SignInForm() {
 
   async function finish() {
     await signIn.finalize({
-      navigate: ({ decorateUrl }) => goToApp(decorateUrl, router.push),
+      navigate: ({ decorateUrl }) => goToApp(decorateUrl),
     });
   }
 
@@ -39,7 +37,10 @@ export function SignInForm() {
     const password = String(form.get("password") ?? "");
     if (!identifier || !password) return setError(t.auth.fillBoth);
     const { error: e } = await signIn.password({ identifier, password });
-    if (e) return setError(explain(clerkCode(e)));
+    if (e) {
+      if (!enterIfSignedIn(e)) setError(explain(clerkCode(e)));
+      return;
+    }
     if (signIn.status === "complete") return finish();
     if (signIn.status === "needs_client_trust") {
       // A new device: Clerk asks for a code sent to the account's email.
@@ -57,7 +58,7 @@ export function SignInForm() {
       redirectCallbackUrl: "/sign-in/sso-callback",
       redirectUrl: "/",
     });
-    if (e) setError(t.auth.googleFailed);
+    if (e && !enterIfSignedIn(e)) setError(t.auth.googleFailed);
   }
 
   async function verify(form: FormData) {

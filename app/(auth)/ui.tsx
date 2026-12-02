@@ -170,11 +170,20 @@ export function CodeInput() {
   );
 }
 
-/** Where the signed-in user goes after Clerk finishes (handles Clerk's own redirect URLs). */
-export function goToApp(decorateUrl: (u: string) => string, push: (u: string) => void) {
-  const url = decorateUrl("/");
-  if (url.startsWith("http")) window.location.href = url;
-  else push(url);
+/**
+ * Into the app once Clerk has a session. A full page load, not a client-side push: the
+ * server must read the new session cookie, and the router may still hold the redirect to
+ * /sign-in it cached while signed out (that sent people back to the login after Google).
+ */
+export function goToApp(decorateUrl: (u: string) => string = (u) => u) {
+  window.location.assign(decorateUrl("/"));
+}
+
+/** Clerk refuses a new sign-in/up when this browser already has a session: just go in. */
+export function enterIfSignedIn(error: unknown): boolean {
+  if (clerkCode(error) !== "session_exists") return false;
+  goToApp();
+  return true;
 }
 
 /** The first Clerk error code of a failed call (API errors carry a list). */

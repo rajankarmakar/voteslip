@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useSignUp } from "@clerk/nextjs";
 import { useT } from "@/lib/i18n/client";
 import { isUsername } from "@/lib/validation/auth";
@@ -10,7 +9,6 @@ import { AuthCard, Brand, clerkCode, ErrorAlert, goToApp, Hint, Steps } from "..
 
 export function ContinueForm() {
   const { signUp, fetchStatus } = useSignUp();
-  const router = useRouter();
   const t = useT();
   const busy = fetchStatus === "fetching";
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +40,7 @@ export function ContinueForm() {
     }
     if (signUp.status !== "complete") return setError(t.auth.signUpFailed);
     const { error: finErr } = await signUp.finalize({
-      navigate: ({ decorateUrl }) => goToApp(decorateUrl, router.push),
+      navigate: ({ decorateUrl }) => goToApp(decorateUrl),
     });
     if (finErr) setError(t.auth.signUpFailed);
   }

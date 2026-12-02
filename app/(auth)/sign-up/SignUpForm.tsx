@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useSignUp } from "@clerk/nextjs";
 import { useT } from "@/lib/i18n/client";
 import { cleanCode, isUsername, MIN_PASSWORD, passwordStrength } from "@/lib/validation/auth";
-import { AuthCard, Brand, clerkCode, CodeInput, ErrorAlert, GoogleButton, goToApp, Hint, OrLine, PasswordInput, Steps } from "../ui";
+import { AuthCard, Brand, clerkCode, CodeInput, enterIfSignedIn, ErrorAlert, GoogleButton, goToApp, Hint, OrLine, PasswordInput, Steps } from "../ui";
 
 /** Seconds before "আবার পাঠান" works again. */
 const RESEND_WAIT = 45;
@@ -21,7 +20,6 @@ function clerkParam(error: unknown): string {
 
 export function SignUpForm() {
   const { signUp, fetchStatus } = useSignUp();
-  const router = useRouter();
   const t = useT();
   const busy = fetchStatus === "fetching";
   const [step, setStep] = useState<"form" | "verify">("form");
@@ -53,7 +51,7 @@ export function SignUpForm() {
 
   async function finish() {
     const { error: e } = await signUp.finalize({
-      navigate: ({ decorateUrl }) => goToApp(decorateUrl, router.push),
+      navigate: ({ decorateUrl }) => goToApp(decorateUrl),
     });
     if (e) setError(t.auth.signUpFailed);
   }
@@ -84,7 +82,10 @@ export function SignUpForm() {
       // Copied to the new user; Settings shows it until the profile has its own name.
       unsafeMetadata: next.name ? { fullName: next.name } : {},
     });
-    if (e) return setError(explain(e));
+    if (e) {
+      if (!enterIfSignedIn(e)) setError(explain(e));
+      return;
+    }
     if (signUp.status === "complete") return finish();
     if (signUp.unverifiedFields.includes("email_address")) {
       const { error: sendError } = await signUp.verifications.sendEmailCode();
@@ -130,7 +131,7 @@ export function SignUpForm() {
       redirectCallbackUrl: "/sign-in/sso-callback",
       redirectUrl: "/",
     });
-    if (e) setError(t.auth.googleSignUpFailed);
+    if (e && !enterIfSignedIn(e)) setError(t.auth.googleSignUpFailed);
   }
 
   const footer = (
