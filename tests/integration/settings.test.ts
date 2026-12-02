@@ -37,4 +37,23 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("user settings", () => {
     // userId passed to upsert differs from the transaction's user: RLS WITH CHECK rejects it.
     await expect(tenant.withUser(B, (tx) => mod.upsertSettings(tx, A, DEFAULT_SETTINGS))).rejects.toThrow();
   });
+
+  test("profile and language: defaults, saved per user, other settings kept", async () => {
+    const C = "user_settings_C";
+    const { userSettings } = await import("@/lib/db/schema");
+    await tenant.withUser(C, (tx) => tx.delete(userSettings));
+    expect(await mod.getProfile(C)).toEqual({ fullName: null, phone: null, address: null, uiLang: "bn" });
+
+    // a first save creates the row with the defaults
+    await tenant.withUser(C, (tx) => mod.saveProfile(tx, C, { fullName: "রহিম উদ্দিন", phone: "01712345678", address: null }));
+    expect(await mod.getProfile(C)).toEqual({ fullName: "রহিম উদ্দিন", phone: "01712345678", address: null, uiLang: "bn" });
+    expect(await mod.getSettings(C)).toEqual(DEFAULT_SETTINGS);
+
+    await tenant.withUser(C, (tx) => mod.setUiLang(tx, C, "en"));
+    await tenant.withUser(A, (tx) => mod.saveProfile(tx, A, { fullName: "A", phone: null, address: "ঢাকা" }));
+    expect(await mod.getProfile(C)).toMatchObject({ fullName: "রহিম উদ্দিন", uiLang: "en" }); // language kept the profile
+    expect(await mod.getProfile(A)).toEqual({ fullName: "A", phone: null, address: "ঢাকা", uiLang: "bn" });
+    expect((await mod.getSettings(A)).retentionDays).toBe(30); // the profile kept the old settings
+    await tenant.withUser(C, (tx) => tx.delete(userSettings));
+  });
 });

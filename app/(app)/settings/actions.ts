@@ -1,37 +1,53 @@
 "use server";
 
+import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { audit, ipHash } from "@/lib/audit";
 import { deleteAllUserData } from "@/lib/data/account";
-import { upsertSettings } from "@/lib/data/settings";
+import { saveProfile, setUiLang } from "@/lib/data/settings";
 import { allow } from "@/lib/ratelimit";
 import { withUser } from "@/lib/db/tenant";
-import { DELETE_ALL_CONFIRM, settingsSchema } from "@/lib/validation/settings";
+import { DELETE_ALL_CONFIRM, profileSchema, UI_LANGS } from "@/lib/validation/settings";
 
-export type SaveSettingsState = { ok: boolean; message: string } | null;
+export type SaveProfileState = { ok: boolean; message: string } | null;
 
-const FIELDS = ["digits", "ocrLang", "retentionDays", "slipLine1", "slipLine2", "slipFooter", "perPage"] as const;
+const PROFILE_FIELDS = ["fullName", "phone", "address"] as const;
 
-export async function saveSettings(_prev: SaveSettingsState, formData: FormData): Promise<SaveSettingsState> {
+/** The profile card: name, phone, address. The login email is Clerk's and is not sent here. */
+export async function saveProfileAction(_prev: SaveProfileState, formData: FormData): Promise<SaveProfileState> {
   const userId = await requireUser();
-
   // Only read known fields; anything else in the form is ignored, then .strict() guards the object.
-  const raw = Object.fromEntries(FIELDS.map((f) => [f, formData.get(f) ?? undefined]));
-
-  const parsed = settingsSchema.safeParse(raw);
-  if (!parsed.success) return { ok: false, message: "তথ্য সঠিক নয়। আবার দেখুন।" };
-
+  const raw = Object.fromEntries(PROFILE_FIELDS.map((f) => [f, formData.get(f) ?? undefined]));
+  const parsed = profileSchema.safeParse(raw);
+  if (!parsed.success) {
+    const phone = parsed.error.issues.some((i) => i.path[0] === "phone");
+    return { ok: false, message: phone ? "ফোন নম্বর সঠিক নয় (৬–১৫ অঙ্ক)।" : "তথ্য সঠিক নয়। আবার দেখুন।" };
+  }
   const ip = await ipHash();
   if (!(await allow("settings", userId, ip))) return { ok: false, message: "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।" };
   await withUser(userId, async (tx) => {
-    await upsertSettings(tx, userId, parsed.data);
-    await audit(tx, userId, "settings.update", "user_settings", undefined, ip);
+    await saveProfile(tx, userId, parsed.data);
+    await audit(tx, userId, "profile.update", "user_settings", undefined, ip);
   });
-
   revalidatePath("/settings");
   return { ok: true, message: "সংরক্ষিত হয়েছে" };
+}
+
+/** The language card: saved at once; the whole app follows it. */
+export async function setLanguageAction(raw: unknown): Promise<{ ok: boolean }> {
+  const userId = await requireUser();
+  const lang = z.enum(UI_LANGS).safeParse(raw);
+  if (!lang.success) return { ok: false };
+  const ip = await ipHash();
+  if (!(await allow("settings", userId, ip))) return { ok: false };
+  await withUser(userId, async (tx) => {
+    await setUiLang(tx, userId, lang.data);
+    await audit(tx, userId, "settings.language", "user_settings", undefined, ip);
+  });
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 export type DeleteAllState = { message: string } | null;

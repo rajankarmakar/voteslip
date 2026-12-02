@@ -2,7 +2,7 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { userSettings } from "@/lib/db/schema";
 import { withUser, type Tx } from "@/lib/db/tenant";
-import { DEFAULT_SETTINGS, type SettingsInput } from "@/lib/validation/settings";
+import { DEFAULT_SETTINGS, type Profile, type ProfileInput, type SettingsInput, type UiLang } from "@/lib/validation/settings";
 import type { SlipText } from "@/lib/validation/slip";
 
 export async function getSettings(userId: string): Promise<SettingsInput> {
@@ -40,4 +40,34 @@ export async function updateSlipDefaults(userId: string, input: SlipText) {
     if (row) await tx.update(userSettings).set({ ...input, updatedAt: new Date() }).where(eq(userSettings.ownerId, userId));
     else await upsertSettings(tx, userId, { ...DEFAULT_SETTINGS, ...input });
   });
+}
+
+/** The Settings page's profile and app language (migration 0017). */
+export async function getProfile(userId: string): Promise<Profile> {
+  const [row] = await withUser(userId, (tx) =>
+    tx
+      .select({ fullName: userSettings.fullName, phone: userSettings.phone, address: userSettings.address, uiLang: userSettings.uiLang })
+      .from(userSettings)
+      .where(eq(userSettings.ownerId, userId))
+      .limit(1),
+  );
+  return row ?? { fullName: null, phone: null, address: null, uiLang: "bn" };
+}
+
+/** Save part of the profile row, creating it with the defaults when the user has none yet. */
+async function patchSettings(tx: Tx, userId: string, patch: Partial<ProfileInput> & { uiLang?: UiLang }) {
+  const values = { ...patch, updatedAt: new Date() };
+  await tx
+    .insert(userSettings)
+    .values({ ownerId: userId, ...DEFAULT_SETTINGS, ...values })
+    .onConflictDoUpdate({ target: userSettings.ownerId, set: values });
+}
+
+/** `input` must already be Zod-validated. */
+export function saveProfile(tx: Tx, userId: string, input: ProfileInput) {
+  return patchSettings(tx, userId, input);
+}
+
+export function setUiLang(tx: Tx, userId: string, uiLang: UiLang) {
+  return patchSettings(tx, userId, { uiLang });
 }
