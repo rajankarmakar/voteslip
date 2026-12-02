@@ -38,6 +38,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       dynamic
       localization={lang === "en" ? enUS : bnIN}
       signInUrl="/sign-in"
+      signUpUrl="/sign-up"
       appearance={{ variables: { colorPrimary: "#0F6B4F", fontFamily: "var(--font-hind-siliguri)" } }}
     >
       <html lang={lang} className={`${hindSiliguri.variable} ${balooDa.variable} h-full antialiased`}>

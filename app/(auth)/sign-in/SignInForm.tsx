@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSignIn } from "@clerk/nextjs";
 import { useT } from "@/lib/i18n/client";
-import { AuthCard, Brand, clerkCode, ErrorAlert, GoogleButton, goToApp, OrLine, PasswordInput } from "../ui";
+import { cleanCode } from "@/lib/validation/auth";
+import { AuthCard, Brand, clerkCode, CodeInput, ErrorAlert, GoogleButton, goToApp, OrLine, PasswordInput } from "../ui";
 
 // Clerk error codes we explain in our own words; anything else gets the general message.
 const WRONG = new Set(["form_identifier_not_found", "form_password_incorrect", "form_param_format_invalid", "form_password_pwned"]);
@@ -61,7 +62,7 @@ export function SignInForm() {
 
   async function verify(form: FormData) {
     setError(null);
-    const code = String(form.get("code") ?? "").replace(/\s/g, "");
+    const code = cleanCode(String(form.get("code") ?? ""));
     const { error: e } = await signIn.mfa.verifyEmailCode({ code });
     if (e) return setError(t.auth.wrongCode);
     if (signIn.status === "complete") return finish();
@@ -76,18 +77,7 @@ export function SignInForm() {
         <AuthCard title={t.auth.verifyTitle} sub={t.auth.verifySub(factor?.safeIdentifier ?? t.auth.yourEmail)}>
           {error && <ErrorAlert>{error}</ErrorAlert>}
           <form action={verify} className="flex flex-col gap-3.5">
-            <label className="lbl">
-              {t.auth.code}
-              <input
-                className="in text-center text-xl tracking-[0.4em]"
-                name="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                required
-                autoFocus
-              />
-            </label>
+            <CodeInput />
             <button type="submit" className="btn w-full !min-h-12" disabled={busy}>
               {busy ? t.common.wait : t.auth.verify}
             </button>

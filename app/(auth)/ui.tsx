@@ -21,22 +21,24 @@ export function Brand() {
   );
 }
 
-/** The white card with a centred heading. */
-export function AuthCard({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
+/** The white card with a centred heading; `top` goes above it (step bars), `icon` over the title. */
+export function AuthCard({ title, sub, top, icon, children }: { title: string; sub?: ReactNode; top?: ReactNode; icon?: ReactNode; children: ReactNode }) {
   return (
     <section aria-labelledby="auth-h" className="flex flex-col gap-[18px] rounded-[14px] border border-[var(--color-border)] bg-white p-7">
-      <div className="text-center">
+      {top}
+      <div className="flex flex-col items-center gap-0.5 text-center">
+        {icon && <div className="mb-2">{icon}</div>}
         <h1 id="auth-h" className="text-2xl font-bold">
           {title}
         </h1>
-        {sub && <p className="sub mt-0.5 text-[14px]">{sub}</p>}
+        {sub && <p className="sub text-[14px]">{sub}</p>}
       </div>
       {children}
     </section>
   );
 }
 
-export function GoogleButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+export function GoogleButton({ onClick, disabled, label }: { onClick: () => void; disabled?: boolean; label?: string }) {
   const t = useT();
   return (
     <button
@@ -52,7 +54,7 @@ export function GoogleButton({ onClick, disabled }: { onClick: () => void; disab
         <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
         <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
       </svg>
-      {t.auth.google}
+      {label ?? t.auth.google}
     </button>
   );
 }
@@ -81,14 +83,35 @@ export function ErrorAlert({ children }: { children: ReactNode }) {
 }
 
 /** A password box with a show/hide eye. */
-export function PasswordInput({ name, autoComplete, label }: { name: string; autoComplete: "current-password" | "new-password"; label: string }) {
+export function PasswordInput({
+  name,
+  autoComplete,
+  label,
+  onChange,
+  children,
+}: {
+  name: string;
+  autoComplete: "current-password" | "new-password";
+  label: string;
+  onChange?: (value: string) => void;
+  /** Shown under the box, inside the label (e.g. the strength meter). */
+  children?: ReactNode;
+}) {
   const t = useT();
   const [shown, setShown] = useState(false);
   return (
     <label className="lbl">
       {label}
       <span className="relative block">
-        <input className="in !pr-12" type={shown ? "text" : "password"} name={name} autoComplete={autoComplete} required maxLength={128} />
+        <input
+          className="in !pr-12"
+          type={shown ? "text" : "password"}
+          name={name}
+          autoComplete={autoComplete}
+          required
+          maxLength={128}
+          onChange={onChange && ((e) => onChange(e.target.value))}
+        />
         <button
           type="button"
           className="absolute right-1 top-2 inline-flex h-10 w-10 items-center justify-center rounded-md text-[var(--color-muted)] hover:bg-[#eef3ef]"
@@ -103,6 +126,46 @@ export function PasswordInput({ name, autoComplete, label }: { name: string; aut
           </svg>
         </button>
       </span>
+      {children}
+    </label>
+  );
+}
+
+/** The two bars over the sign-up card: form, then email code. */
+export function Steps({ step }: { step: 1 | 2 }) {
+  return (
+    <div className="flex justify-center gap-1.5" aria-hidden="true">
+      <i className="h-1 w-7 rounded-sm bg-[var(--color-primary)]" />
+      <i className={`h-1 w-7 rounded-sm ${step === 2 ? "bg-[var(--color-primary)]" : "bg-[var(--color-border)]"}`} />
+    </div>
+  );
+}
+
+/** Field hint text under an input (inside its label). */
+export function Hint({ children, id }: { children: ReactNode; id?: string }) {
+  return (
+    <span id={id} className="mt-1 block text-[13px] font-normal text-[var(--color-muted)]">
+      {children}
+    </span>
+  );
+}
+
+/** The big centred six-digit code box. */
+export function CodeInput() {
+  const t = useT();
+  return (
+    <label className="lbl">
+      {t.auth.code}
+      <input
+        className="in text-center font-mono text-2xl font-bold tracking-[0.6em]"
+        name="code"
+        type="text"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={11}
+        required
+        autoFocus
+      />
     </label>
   );
 }
