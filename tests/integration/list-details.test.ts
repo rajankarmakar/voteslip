@@ -1,5 +1,7 @@
-// PR 5: each list's slip details, poster and public QR page (/p/<code>).
+// PR 5: each list's slip details, poster and public QR page (/p/<code>). Posters are gallery
+// images (migration 0016): shared by lists, kept when a list stops using them.
 import { beforeAll, describe, expect, test } from "bun:test";
+import { uploadFile, uploadedList } from "../helpers/lists";
 
 const ready = !!(process.env.TEST_DATABASE_URL && process.env.R2_BUCKET && process.env.R2_ENDPOINT);
 
@@ -26,23 +28,25 @@ describe.skipIf(!ready)("list details, poster, QR", () => {
     perPage: 4 as const,
   };
 
-  async function list(user: string, complete = true) {
-    const init = await up.createPdfUpload(user, { contentType: "application/pdf", size: pdf.length, gender: "female", centerName: "কেন্দ্র" });
-    await fetch(init.uploadUrl, { method: "PUT", body: new Blob([pdf]), headers: init.headers });
-    if (complete) await up.completePdfUpload(user, init.documentId);
-    return init.documentId;
-  }
+  const list = async (user: string) => (await uploadedList(user, pdf, { gender: "female", centerName: "কেন্দ্র" })).documentId;
 
+  /** Upload an image into the user's gallery (the bytes are checked) and make it the list's poster. */
   async function poster(user: string, documentId: string, bytes: Uint8Array) {
-    const init = await up.createPosterUpload(user, { kind: "poster", documentId, contentType: "image/jpeg", size: bytes.length });
-    if (!init) return null;
+    const init = await up.createFileUpload(user, { kind: "image", contentType: "image/jpeg", size: bytes.length });
+    if (init.reused) throw new Error("unexpected reuse");
     await fetch(init.uploadUrl, { method: "PUT", body: new Blob([bytes as BlobPart]), headers: init.headers });
-    return up.completePosterUpload(user, init.uploadId);
+    const done = await up.completeFileUpload(user, init.fileId);
+    if (!done.ok) return done;
+    return { ok: await up.setListPoster(user, documentId, done.fileId), fileId: done.fileId };
   }
 
   const row = async (user: string, id: string) => {
     const [r] = await tenant.withUser(user, (tx) => tx.select().from(s.voterDocuments).where(drizzle.eq(s.voterDocuments.id, id)));
     return r;
+  };
+  const keyOf = async (user: string, fileId: string) => {
+    const [f] = await tenant.withUser(user, (tx) => tx.select().from(s.files).where(drizzle.eq(s.files.id, fileId)));
+    return f?.r2Key ?? null;
   };
 
   beforeAll(async () => {
@@ -90,45 +94,53 @@ describe.skipIf(!ready)("list details, poster, QR", () => {
     const got = await lists.getListDetails(A, id);
     expect(got).toMatchObject({ ...details, posterUrl: null });
     expect(await lists.getListDetails(B, id)).toBeNull();
-    // An unfinished upload has no details page.
-    expect(await lists.getListDetails(A, await list(A, false))).toBeNull();
   });
 
-  test("poster: upload, replace (old object deleted), remove", async () => {
+  test("poster: set, replace, remove; images stay in the gallery", async () => {
     const id = await list(A);
-    expect(await poster(A, id, jpeg(1))).toEqual({ ok: true });
-    const first = (await row(A, id)).posterKey!;
-    expect(first).toStartWith(`u/${A}/poster/`);
+    const first = await poster(A, id, jpeg(1));
+    expect(first).toMatchObject({ ok: true });
+    const firstId = (first as { fileId: string }).fileId;
+    expect((await row(A, id)).posterFileId).toBe(firstId);
+    expect(await keyOf(A, firstId)).toStartWith(`u/${A}/image/`);
     expect((await lists.getListDetails(A, id))!.posterUrl).toContain("X-Amz-Signature=");
 
-    expect(await poster(A, id, jpeg(2))).toEqual({ ok: true });
-    const second = (await row(A, id)).posterKey!;
-    expect(second).not.toBe(first);
-    expect(await r2.headObject(first)).toBeNull();
+    const second = (await poster(A, id, jpeg(2))) as { ok: boolean; fileId: string };
+    expect(second.ok).toBe(true);
+    expect(second.fileId).not.toBe(firstId);
+    expect(await r2.headObject((await keyOf(A, firstId))!)).not.toBeNull(); // kept for other lists
 
-    expect(await lists.removePoster(B, id)).toBe(false);
-    expect(await lists.removePoster(A, id)).toBe(true);
-    expect((await row(A, id)).posterKey).toBeNull();
-    expect(await r2.headObject(second)).toBeNull();
+    // the same image on another list is the same stored file
+    const other = await list(A);
+    expect(await up.setListPoster(A, other, second.fileId)).toBe(true);
+
+    expect(await up.setListPoster(B, id, null)).toBe(false);
+    expect(await up.setListPoster(A, id, null)).toBe(true);
+    expect((await row(A, id)).posterFileId).toBeNull();
+    expect((await lists.getListDetails(A, id))!.posterUrl).toBeNull();
+    expect(await r2.headObject((await keyOf(A, second.fileId))!)).not.toBeNull();
   });
 
-  test("poster: bad content is rejected and removed; another user's list is not found", async () => {
+  test("poster: bad content is rejected and removed; another user's list or image is refused", async () => {
     const id = await list(A);
     const junk = new TextEncoder().encode("<svg onload=alert(1)>not a jpeg</svg>");
     expect(await poster(A, id, junk)).toEqual({ ok: false, reason: "invalid_file" });
     const polyglot = new Uint8Array([...jpeg(0).slice(0, 10), ...new TextEncoder().encode("<script>"), 0xff, 0xd9]);
     expect(await poster(A, id, polyglot)).toEqual({ ok: false, reason: "invalid_file" });
-    expect((await row(A, id)).posterKey).toBeNull();
-    expect(await tenant.withUser(A, (tx) => tx.select().from(s.imageUploads))).toEqual([]);
+    expect((await row(A, id)).posterFileId).toBeNull();
+    const left = await tenant.withUser(A, (tx) => tx.select().from(s.files).where(drizzle.eq(s.files.status, "pending")));
+    expect(left).toEqual([]);
 
-    expect(await poster(B, id, jpeg(1))).toBeNull(); // B cannot attach a poster to A's list
-    expect(await poster(A, await list(A, false), jpeg(1))).toBeNull(); // nor to an unfinished upload
+    expect(await poster(B, id, jpeg(1))).toMatchObject({ ok: false }); // B cannot put a poster on A's list
+    const aImage = await uploadFile(A, jpeg(5), "image");
+    const bList = await list(B);
+    expect(await up.setListPoster(B, bList, aImage)).toBe(false); // nor use A's image
     // B cannot complete A's pending upload either.
-    const init = (await up.createPosterUpload(A, { kind: "poster", documentId: id, contentType: "image/jpeg", size: 44 }))!;
-    expect(await up.completePosterUpload(B, init.uploadId)).toEqual({ ok: false, reason: "not_found" });
+    const init = await up.createFileUpload(A, { kind: "image", contentType: "image/jpeg", size: 44 });
+    expect(await up.completeFileUpload(B, init.fileId)).toEqual({ ok: false, reason: "not_found" });
   });
 
-  test("public QR lookup: unknown code, no poster, poster; pending lists are invisible", async () => {
+  test("public QR lookup: unknown code, no poster, poster", async () => {
     expect(await lists.posterForCode("0000000000000000")).toEqual({ found: false });
     expect(await lists.posterForCode("not-a-code")).toEqual({ found: false });
 
@@ -138,17 +150,14 @@ describe.skipIf(!ready)("list details, poster, QR", () => {
     await poster(A, id, jpeg(3));
     const r = await lists.posterForCode(code);
     expect(r.found && r.posterUrl).toContain("X-Amz-Signature=");
-
-    const pending = await list(A, false);
-    expect(await lists.posterForCode((await row(A, pending)).qrCode)).toEqual({ found: false });
   });
 
-  test("deleting a list deletes its poster object and closes its QR page", async () => {
+  test("deleting a list closes its QR page; its poster stays in the gallery", async () => {
     const id = await list(A);
-    await poster(A, id, jpeg(4));
-    const { posterKey, qrCode } = await row(A, id);
+    const p = (await poster(A, id, jpeg(4))) as { fileId: string };
+    const { qrCode } = await row(A, id);
     expect(await docs.deleteDocument(A, id)).toBe(true);
-    expect(await r2.headObject(posterKey!)).toBeNull();
+    expect(await r2.headObject((await keyOf(A, p.fileId))!)).not.toBeNull();
     expect(await lists.posterForCode(qrCode)).toEqual({ found: false });
   });
 });

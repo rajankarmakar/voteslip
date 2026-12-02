@@ -1,9 +1,9 @@
 import "server-only";
 import { and, count, desc, eq, ne, sql } from "drizzle-orm";
 import { audit } from "@/lib/audit";
-import { voterDocuments } from "@/lib/db/schema";
+import { files, voterDocuments } from "@/lib/db/schema";
 import { withNoTenant, withUser } from "@/lib/db/tenant";
-import { deleteObject, presignGet } from "@/lib/r2";
+import { presignGet } from "@/lib/r2";
 import { clampPage, offsetOf, type Paging } from "@/lib/pagination";
 import type { ListDetails } from "@/lib/validation/slip";
 
@@ -36,10 +36,11 @@ export async function getListDetails(userId: string, documentId: string): Promis
         slipLine2: voterDocuments.slipLine2,
         slipFooter: voterDocuments.slipFooter,
         perPage: voterDocuments.perPage,
-        posterKey: voterDocuments.posterKey,
+        posterKey: files.r2Key,
         qrCode: voterDocuments.qrCode,
       })
       .from(voterDocuments)
+      .leftJoin(files, and(eq(files.id, voterDocuments.posterFileId), eq(files.ownerId, userId), eq(files.status, "ready")))
       .where(own(userId, documentId))
       .limit(1),
   );
@@ -60,25 +61,6 @@ export async function updateListDetails(userId: string, documentId: string, inpu
     await audit(tx, userId, "document.details_update", "voter_documents", documentId, ip);
     return true;
   });
-}
-
-/** Take the poster off a list (the QR page then shows "no preview"). */
-export async function removePoster(userId: string, documentId: string, ip?: string | null) {
-  const oldKey = await withUser(userId, async (tx) => {
-    const [doc] = await tx
-      .select({ key: voterDocuments.posterKey })
-      .from(voterDocuments)
-      .where(own(userId, documentId))
-      .for("update")
-      .limit(1);
-    if (!doc) return undefined;
-    if (!doc.key) return null;
-    await tx.update(voterDocuments).set({ posterKey: null }).where(eq(voterDocuments.id, documentId));
-    await audit(tx, userId, "poster.remove", "voter_documents", documentId, ip);
-    return doc.key;
-  });
-  if (oldKey) await deleteObject(oldKey);
-  return oldKey !== undefined;
 }
 
 export type PublicPoster = { found: false } | { found: true; posterUrl: string | null };

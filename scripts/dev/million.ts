@@ -44,7 +44,7 @@ process.env.DATABASE_URL = testDb;
 process.env.R2_BUCKET = testBucket;
 process.env.APP_ORIGIN ??= "https://voteslip.test";
 
-const up = await import("../../lib/uploads");
+const { uploadedList } = await import("../../tests/helpers/lists");
 const slips = await import("../../lib/data/slips");
 const lists = await import("../../lib/data/lists");
 const account = await import("../../lib/data/account");
@@ -74,11 +74,8 @@ const ids: string[] = [];
 for (const [i, n] of sizes.entries()) {
   if (!sources.has(n)) sources.set(n, await syntheticVoterList(n));
   const list = sources.get(n)!;
-  const init = await up.createPdfUpload(USER, { contentType: "application/pdf", size: list.pdf.length, gender: i % 2 ? "female" : "male" });
-  const put = await fetch(init.uploadUrl, { method: "PUT", body: new Blob([list.pdf as BlobPart]), headers: init.headers });
-  if (!put.ok) throw new Error(`upload ${i} failed: ${put.status}`);
-  await up.completePdfUpload(USER, init.documentId);
-  const id = init.documentId;
+  // lists of the same size share one stored PDF (the gallery keeps each content once)
+  const { documentId: id } = await uploadedList(USER, list.pdf, { gender: i % 2 ? "female" : "male" });
   await tenant.withUser(USER, async (tx) => {
     for (let k = 0; k < n; k += 5000) {
       await tx.insert(s.voters).values(

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { listDetailsSchema, qrCodeSchema, slipTextSchema } from "@/lib/validation/slip";
-import { posterUploadInitSchema } from "@/lib/validation/upload";
+import { fileUploadInitSchema, setPosterSchema } from "@/lib/validation/upload";
 
 const form = {
   centerName: "  কেন্দ্র  ",
@@ -42,10 +42,19 @@ test("QR code: exactly 16 lowercase hex", () => {
   }
 });
 
-test("poster upload init: JPEG only, ≤ 5 MB, strict", () => {
-  const ok = { kind: "poster", documentId: "7f0c2f4e-5d3a-4c1b-9a8e-1b2c3d4e5f60", contentType: "image/jpeg", size: 1000 };
-  expect(posterUploadInitSchema.safeParse(ok).success).toBe(true);
-  for (const bad of [{ contentType: "image/svg+xml" }, { size: 6 * 1024 * 1024 }, { r2Key: "u/x" }, { documentId: "1" }]) {
-    expect(posterUploadInitSchema.safeParse({ ...ok, ...bad }).success).toBe(false);
+test("gallery image upload init: JPEG only, ≤ 5 MB, strict", () => {
+  const ok = { kind: "image", contentType: "image/jpeg", size: 1000 };
+  expect(fileUploadInitSchema.safeParse(ok).success).toBe(true);
+  for (const bad of [{ contentType: "image/svg+xml" }, { contentType: "application/pdf" }, { size: 6 * 1024 * 1024 }, { r2Key: "u/x" }, { documentId: "1" }]) {
+    expect(fileUploadInitSchema.safeParse({ ...ok, ...bad }).success).toBe(false);
+  }
+});
+
+test("set poster: a list id and a gallery image id (or null), strict", () => {
+  const documentId = "7f0c2f4e-5d3a-4c1b-9a8e-1b2c3d4e5f60";
+  expect(setPosterSchema.safeParse({ documentId, fileId: null }).success).toBe(true);
+  expect(setPosterSchema.safeParse({ documentId, fileId: documentId }).success).toBe(true);
+  for (const bad of [{ fileId: "u/x/image/1" }, { documentId: "1", fileId: null }, { fileId: null, r2Key: "u/x" }]) {
+    expect(setPosterSchema.safeParse({ documentId, ...bad }).success).toBe(false);
   }
 });

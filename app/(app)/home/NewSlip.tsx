@@ -50,7 +50,7 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
   const [wardNo, setWardNo] = useState(String(DEFAULT_LIST_PLACE.wardNo));
 
   const [text, setText] = useState(defaults);
-  const [poster, setPoster] = useState<{ blob: Blob; url: string } | null>(null);
+  const [poster, setPoster] = useState<{ blob: Blob; url: string; name: string } | null>(null);
   const [posterError, setPosterError] = useState<string | null>(null);
 
   const [busy, setBusy] = useState(false);
@@ -100,7 +100,7 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
     const r = await preparePoster(f);
     if (!r.ok) return setPosterError(r.message);
     if (poster) URL.revokeObjectURL(poster.url);
-    setPoster({ blob: r.blob, url: URL.createObjectURL(r.blob) });
+    setPoster({ blob: r.blob, url: URL.createObjectURL(r.blob), name: f.name });
   }
 
   function reset() {
@@ -123,7 +123,7 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
         if (!r.ok) throw new Error(r.error ?? "server_error");
       };
       fail(await saveDefaultsAction(text));
-      if (poster) await uploadPoster(documentId, poster.blob);
+      if (poster) await uploadPoster(documentId, poster.blob, poster.name);
       fail(
         await saveListAction({
           documentId,

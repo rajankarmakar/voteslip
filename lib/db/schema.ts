@@ -49,9 +49,9 @@ export const voterDocuments = pgTable("voter_documents", {
   areaName: text("area_name"),
   areaNo: text("area_no"),
   gender: gender("gender").notNull(),
-  r2Key: text("r2_key").notNull(),
-  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
-  sha256: text("sha256"),
+  /** The voter-list PDF in the gallery (migration 0016), shared with other lists made from it. */
+  fileId: uuid("file_id").notNull(),
+  /** The list's name: the PDF's file name when the list was made. */
   fileName: text("file_name"),
   pageCount: integer("page_count"),
   expectedCount: integer("expected_count"),
@@ -64,8 +64,8 @@ export const voterDocuments = pgTable("voter_documents", {
   slipLine2: text("slip_line2").notNull().default(""),
   slipFooter: text("slip_footer").notNull().default(""),
   perPage: integer("per_page").$type<PerPage>().notNull().default(6),
-  /** Verified poster image, shown on the QR page (never printed); the key never reaches the browser. */
-  posterKey: text("poster_key"),
+  /** Poster image in the gallery, shown on the QR page (never printed); null = none. */
+  posterFileId: uuid("poster_file_id"),
   /** Public QR address /p/<qrCode> (database-generated). */
   qrCode: text("qr_code").notNull().default(sql`substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)`),
   createdAt: createdAt(),
@@ -86,16 +86,27 @@ export const voters = pgTable("voters", {
   bbox: jsonb("bbox").$type<Bbox>().notNull(),
 });
 
-/** Pending poster upload for one list; removed once verified (migrations 0005, 0011, 0013). */
-export const imageUploads = pgTable("image_uploads", {
+export type FileKind = "pdf" | "image";
+
+/**
+ * The gallery (migration 0016): every stored voter-list PDF and poster image, stored once and
+ * shared by the lists that use it. `pending` until the server has checked the stored bytes.
+ * The storage key never reaches the browser.
+ */
+export const files = pgTable("files", {
   id: uuid("id").primaryKey().defaultRandom(),
   ownerId: text("owner_id").notNull(),
-  documentId: uuid("document_id").notNull(),
-  kind: text("kind", { enum: ["poster"] }).notNull(),
-  contentType: text("content_type", { enum: ["image/jpeg", "image/webp"] }).notNull(),
-  sizeBytes: integer("size_bytes").notNull(),
+  kind: text("kind").$type<FileKind>().notNull(),
+  status: text("status").$type<"pending" | "ready">().notNull().default("pending"),
   r2Key: text("r2_key").notNull(),
+  contentType: text("content_type").$type<"application/pdf" | "image/jpeg">().notNull(),
+  /** null only for posters moved in by 0016, whose size was never stored */
+  sizeBytes: bigint("size_bytes", { mode: "number" }),
+  /** Computed by the server from the stored bytes; null while pending. */
+  sha256: text("sha256"),
+  fileName: text("file_name"),
   createdAt: createdAt(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /**

@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { PDFDocument } from "pdf-lib";
 import { syntheticVoterList } from "../helpers/synthetic-list";
+import { uploadFile, uploadedList } from "../helpers/lists";
 
 const ready = !!(process.env.TEST_DATABASE_URL && process.env.R2_BUCKET && process.env.R2_ENDPOINT);
 
@@ -30,10 +31,7 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
   /** A scanned, checked list of `count` synthetic voters (made-up boxes, no personal data). */
   async function scannedList(user: string, count: number) {
     const list = await syntheticVoterList(count);
-    const init = await up.createPdfUpload(user, { contentType: "application/pdf", size: list.pdf.length, gender: "male" });
-    await fetch(init.uploadUrl, { method: "PUT", body: new Blob([list.pdf as BlobPart]), headers: init.headers });
-    await up.completePdfUpload(user, init.documentId);
-    const id = init.documentId;
+    const { documentId: id } = await uploadedList(user, list.pdf);
     await tenant.withUser(user, async (tx) => {
       for (let i = 0; i < list.voters.length; i += 1000) {
         await tx.insert(s.voters).values(
@@ -203,9 +201,8 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     await slips.requestSlips(A, ready);
     await drain();
     // the poster is shown on the QR page, never printed: changing it keeps the PDF current
-    await tenant.withUser(A, (tx) =>
-      tx.update(s.voterDocuments).set({ posterKey: `u/${A}/poster/test` }).where(drizzle.eq(s.voterDocuments.id, ready)),
-    );
+    const image = await uploadFile(A, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]), "image");
+    expect(await up.setListPoster(A, ready, image)).toBe(true);
     const unknown = "00000000-0000-4000-8000-000000000000";
     const all = await slips.getSlipJobs(A, [ready, fresh, unknown]);
     expect(all[ready]).toMatchObject({ state: "done" });
@@ -213,7 +210,7 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     expect(all[unknown]).toEqual({ state: "unavailable" });
     expect(await slips.getSlipJobs(B, [ready])).toEqual({ [ready]: { state: "unavailable" } });
     await tenant.withUser(A, (tx) =>
-      tx.update(s.voterDocuments).set({ posterKey: null, slipFooter: "বদলানো লেখা" }).where(drizzle.eq(s.voterDocuments.id, ready)),
+      tx.update(s.voterDocuments).set({ posterFileId: null, slipFooter: "বদলানো লেখা" }).where(drizzle.eq(s.voterDocuments.id, ready)),
     );
     expect((await slips.getSlipJobs(A, [ready]))[ready]).toEqual({ state: "stale" });
   });

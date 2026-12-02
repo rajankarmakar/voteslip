@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
 import { audit } from "@/lib/audit";
-import { voterDocuments, voters } from "@/lib/db/schema";
+import { files, voterDocuments, voters } from "@/lib/db/schema";
 import { withUser, type Tx } from "@/lib/db/tenant";
 import { deleteObjects, presignGet } from "@/lib/r2";
 import { dropSlipJobOf } from "@/lib/data/slips";
@@ -14,7 +14,7 @@ async function ownedDoc(tx: Tx, userId: string, documentId: string) {
   const [doc] = await tx
     .select({
       id: voterDocuments.id,
-      key: voterDocuments.r2Key,
+      key: files.r2Key,
       status: voterDocuments.status,
       fileName: voterDocuments.fileName,
       areaName: voterDocuments.areaName,
@@ -25,6 +25,7 @@ async function ownedDoc(tx: Tx, userId: string, documentId: string) {
       problem: voterDocuments.problem,
     })
     .from(voterDocuments)
+    .innerJoin(files, and(eq(files.id, voterDocuments.fileId), eq(files.ownerId, userId)))
     .where(and(eq(voterDocuments.id, documentId), eq(voterDocuments.ownerId, userId)))
     .limit(1);
   return doc;

@@ -1,6 +1,7 @@
 // Scan save path: status flow, tenancy, untrusted input, the server's order check
 // (spec §7, §10 step 11, §15 #2). Voter rows hold box positions and serials only.
 import { beforeAll, describe, expect, test } from "bun:test";
+import { uploadedList } from "../helpers/lists";
 
 const ready = !!(process.env.TEST_DATABASE_URL && process.env.R2_BUCKET && process.env.R2_ENDPOINT);
 
@@ -8,7 +9,6 @@ describe.skipIf(!ready)("box scan save", () => {
   const A = "user_ocr_A";
   const B = "user_ocr_B";
   let ocr: typeof import("@/lib/data/ocr");
-  let up: typeof import("@/lib/uploads");
   let tenant: typeof import("@/lib/db/tenant");
   let s: typeof import("@/lib/db/schema");
   let v: typeof import("@/lib/validation/ocr");
@@ -36,16 +36,12 @@ describe.skipIf(!ready)("box scan save", () => {
 
   beforeAll(async () => {
     ocr = await import("@/lib/data/ocr");
-    up = await import("@/lib/uploads");
     tenant = await import("@/lib/db/tenant");
     s = await import("@/lib/db/schema");
     v = await import("@/lib/validation/ocr");
     for (const u of [A, B]) await tenant.withUser(u, (tx) => tx.delete(s.voterDocuments));
     const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF\n");
-    const init = await up.createPdfUpload(A, { contentType: "application/pdf", size: pdf.length, gender: "male" });
-    await fetch(init.uploadUrl, { method: "PUT", body: new Blob([pdf]), headers: init.headers });
-    await up.completePdfUpload(A, init.documentId);
-    docId = init.documentId;
+    docId = (await uploadedList(A, pdf)).documentId;
   });
 
   test("context hides the storage key; other users get nothing (#2)", async () => {

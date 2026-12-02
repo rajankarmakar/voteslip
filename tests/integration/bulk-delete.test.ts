@@ -1,5 +1,7 @@
-// Bulk delete on the documents table (spec §15 #2 #16): rows + stored PDFs, own lists only.
+// Bulk delete on the documents table (spec §15 #2 #16): rows + slip PDFs, own lists only.
+// The voter-list PDF stays in the gallery (migration 0016) for other lists.
 import { beforeAll, describe, expect, test } from "bun:test";
+import { uploadedList } from "../helpers/lists";
 
 const ready = !!(process.env.TEST_DATABASE_URL && process.env.R2_BUCKET && process.env.R2_ENDPOINT);
 
@@ -13,13 +15,14 @@ describe.skipIf(!ready)("bulk delete documents", () => {
   const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF\n");
 
   async function list(user: string) {
-    const up = await import("@/lib/uploads");
-    const init = await up.createPdfUpload(user, { contentType: "application/pdf", size: pdf.length, gender: "male" });
-    await fetch(init.uploadUrl, { method: "PUT", body: new Blob([pdf]), headers: init.headers });
-    await up.completePdfUpload(user, init.documentId);
+    const { documentId } = await uploadedList(user, pdf);
     const { eq } = await import("drizzle-orm");
     const [row] = await tenant.withUser(user, (tx) =>
-      tx.select({ id: s.voterDocuments.id, key: s.voterDocuments.r2Key }).from(s.voterDocuments).where(eq(s.voterDocuments.id, init.documentId)),
+      tx
+        .select({ id: s.voterDocuments.id, key: s.files.r2Key })
+        .from(s.voterDocuments)
+        .innerJoin(s.files, eq(s.files.id, s.voterDocuments.fileId))
+        .where(eq(s.voterDocuments.id, documentId)),
     );
     return row;
   }
@@ -35,13 +38,14 @@ describe.skipIf(!ready)("bulk delete documents", () => {
     for (const u of [A, B]) await acc.deleteAllUserData(u);
   });
 
-  test("deletes the selected own lists and their PDFs; skips others' and unknown ids (#2, #16)", async () => {
+  test("deletes the selected own lists, not their gallery PDF; skips others' and unknown ids (#2, #16)", async () => {
     const [a1, a2, a3] = [await list(A), await list(A), await list(A)];
     const b1 = await list(B);
     const n = await docs.deleteDocuments(A, [a1.id, a2.id, a2.id, b1.id, crypto.randomUUID()]);
     expect(n).toBe(2); // duplicates once; B's and unknown ids skipped silently
     expect(await ids(A)).toEqual([a3.id]);
-    for (const k of [a1.key, a2.key]) expect(await r2.headObject(k)).toBeNull();
+    // the same bytes are one gallery file, still used by a3 and kept for new lists anyway
+    expect(new Set([a1.key, a2.key, a3.key]).size).toBe(1);
     expect(await r2.headObject(a3.key)).not.toBeNull();
     expect(await ids(B)).toEqual([b1.id]);
     expect(await r2.headObject(b1.key)).not.toBeNull();

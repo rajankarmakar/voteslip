@@ -1,6 +1,6 @@
 import "server-only";
 import { audit } from "@/lib/audit";
-import { imageUploads, userSettings, voterDocuments } from "@/lib/db/schema";
+import { files, userSettings, voterDocuments } from "@/lib/db/schema";
 import { withUser } from "@/lib/db/tenant";
 import { deletePrefix } from "@/lib/r2";
 
@@ -17,7 +17,7 @@ export async function deleteAllUserData(userId: string, ip?: string | null, reas
   if (!USER_ID_RE.test(userId)) throw new Error("invalid user id");
   await withUser(userId, async (tx) => {
     await tx.delete(voterDocuments); // voters cascade
-    await tx.delete(imageUploads);
+    await tx.delete(files); // the gallery, after the lists that point at it
     await tx.delete(userSettings);
     await audit(tx, userId, `account.data_deleted.${reason}`, undefined, undefined, ip);
   });
