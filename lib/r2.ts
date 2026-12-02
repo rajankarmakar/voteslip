@@ -41,7 +41,7 @@ function bucket(): string {
   return bucketName;
 }
 
-export type StorageKind = "pdf" | "photo" | "symbol" | "logo";
+export type StorageKind = "pdf" | "poster";
 
 export function newObjectKey(ownerId: string, kind: StorageKind): string {
   if (!/^[A-Za-z0-9_]+$/.test(ownerId)) throw new Error("invalid owner id");

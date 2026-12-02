@@ -13,7 +13,7 @@ export async function deleteDocumentAction(documentId: unknown): Promise<{ ok: b
   if (!id.success) return { ok: false };
   const ok = await deleteDocument(userId, id.data, await ipHash());
   revalidatePath("/documents");
-  revalidatePath("/dashboard");
+  revalidatePath("/documents");
   return { ok };
 }
 
@@ -28,6 +28,6 @@ export async function deleteDocumentsAction(documentIds: unknown): Promise<BulkD
   if (!(await allow("bulkDelete", userId, ip))) return { ok: false, reason: "rate_limited" };
   const deleted = await deleteDocuments(userId, ids.data, ip);
   revalidatePath("/documents");
-  revalidatePath("/dashboard");
+  revalidatePath("/documents");
   return { ok: true, deleted };
 }

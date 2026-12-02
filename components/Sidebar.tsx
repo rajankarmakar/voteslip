@@ -4,18 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
 
-// Order follows the design sidebar. "ক্রপ ও OCR" / "OCR যাচাই" are per-document
-// (opened from ডকুমেন্ট); "ব্যবহারকারী" is replaced by Clerk's UserButton.
+// Upload, the list of uploaded documents, settings. OCR is opened per document;
+// "ব্যবহারকারী" is Clerk's UserButton.
 const NAV = [
-  { href: "/dashboard", label: "ড্যাশবোর্ড" },
   { href: "/documents/new", label: "তালিকা আপলোড" },
   { href: "/documents", label: "ডকুমেন্ট" },
-  { href: "/candidates", label: "প্রার্থী সেটআপ" },
-  { href: "/formats", label: "ফরম্যাট সেটআপ" },
-  { href: "/designs", label: "স্লিপ ডিজাইন" },
-  { href: "/export", label: "পিডিএফ তৈরি" },
-  { href: "/press", label: "প্রেস রিপোর্ট" },
-  { href: "/company", label: "কোম্পানি সেটআপ" },
   { href: "/settings", label: "সেটিংস" },
 ] as const;
 

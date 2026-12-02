@@ -33,22 +33,10 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
     return row;
   }
 
-  async function candidateWithPhoto(user: string) {
-    const cd = await import("@/lib/data/candidates");
-    const id = (await cd.saveCandidate(user, { position: "চেয়ারম্যান", name: "ক", symbolName: null, slogan: null, electionDate: null }))!;
-    const init = (await up.createImageUpload(user, { kind: "photo", candidateId: id, contentType: "image/jpeg", size: jpeg.length }))!;
-    await fetch(init.uploadUrl, { method: "PUT", body: new Blob([jpeg]), headers: init.headers });
-    await up.completeImageUpload(user, init.uploadId);
-    return id;
-  }
-
   const counts = (user: string) =>
     tenant.withUser(user, async (tx) => ({
       documents: (await tx.select().from(s.voterDocuments)).length,
       voters: (await tx.select().from(s.voters)).length,
-      candidates: (await tx.select().from(s.candidates)).length,
-      formats: (await tx.select().from(s.slipFormats)).length,
-      exports: (await tx.select().from(s.exportLog)).length,
       settings: (await tx.select().from(s.userSettings)).length,
       images: (await tx.select().from(s.imageUploads)).length,
     }));
@@ -63,12 +51,10 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
     return r.KeyCount ?? 0;
   };
 
-  /** A filled-in tenant: list + voters, candidate + photo, format, export, settings. */
+  /** A filled-in tenant: list + voters, settings. */
   async function populate(user: string) {
     const ocr = await import("@/lib/data/ocr");
     const v = await import("@/lib/validation/ocr");
-    const fm = await import("@/lib/data/formats");
-    const ex = await import("@/lib/data/export");
     const settings = await import("@/lib/data/settings");
     const { DEFAULT_SETTINGS } = await import("@/lib/validation/settings");
     const d = await doc(user);
@@ -79,9 +65,6 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
     }));
     await ocr.saveOcrPage(user, v.saveOcrPageSchema.parse({ documentId: d.id, pageNo: 1, voters }));
     await ocr.finishProcessing(user, { documentId: d.id, pageCount: 1, expectedCount: 2 });
-    await candidateWithPhoto(user);
-    await fm.saveFormat(user, { name: "f", line1: null, line2: null, postTitle: null, candidacy: null, slogan: null, symbolLeft: null, symbolRight: null, badge: null, callToAction: null, footer: null, isActive: true });
-    await ex.createExport(user, { ward: null, area: null, gender: "all", layout: "four_per_page", includeReview: false }, { candidateId: null, formatId: null });
     await tenant.withUser(user, (tx) => settings.upsertSettings(tx, user, DEFAULT_SETTINGS));
   }
 
@@ -104,16 +87,16 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
       await reset();
       await populate(A);
       await populate(B);
-      const full = { documents: 1, voters: 2, candidates: 1, formats: 1, exports: 1, settings: 1, images: 0 };
+      const full = { documents: 1, voters: 2, settings: 1, images: 0 };
       expect(await counts(A)).toEqual(full);
-      expect(await objectsUnder(`u/${A}/`)).toBe(2); // pdf + photo
+      expect(await objectsUnder(`u/${A}/`)).toBe(1); // the pdf
 
       const acc = await import("@/lib/data/account");
       await acc.deleteAllUserData(A);
-      expect(await counts(A)).toEqual({ documents: 0, voters: 0, candidates: 0, formats: 0, exports: 0, settings: 0, images: 0 });
+      expect(await counts(A)).toEqual({ documents: 0, voters: 0, settings: 0, images: 0 });
       expect(await objectsUnder(`u/${A}/`)).toBe(0);
       expect(await counts(B)).toEqual(full);
-      expect(await objectsUnder(`u/${B}/`)).toBe(2);
+      expect(await objectsUnder(`u/${B}/`)).toBe(1);
 
       await acc.deleteAllUserData(A); // idempotent (webhook retries)
       await expect(acc.deleteAllUserData("../etc")).rejects.toThrow();
@@ -146,7 +129,7 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
       const res = await send({ type: "user.deleted", data: { id: A, deleted: true }, object: "event" }, { badSig: true });
       expect(res.status).toBe(400);
       expect((await counts(A)).documents).toBe(1);
-      expect(await objectsUnder(`u/${A}/`)).toBe(2);
+      expect(await objectsUnder(`u/${A}/`)).toBe(1);
     });
 
     test("other events are acknowledged and ignored", async () => {
@@ -158,7 +141,7 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
     test("signed user.deleted removes that user's rows and objects (#16)", async () => {
       const res = await send({ type: "user.deleted", data: { id: A, deleted: true, object: "user" }, object: "event" });
       expect(res.status).toBe(200);
-      expect(await counts(A)).toMatchObject({ documents: 0, voters: 0, candidates: 0, settings: 0 });
+      expect(await counts(A)).toMatchObject({ documents: 0, voters: 0, settings: 0 });
       expect(await objectsUnder(`u/${A}/`)).toBe(0);
     });
 
@@ -181,12 +164,14 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
       const bOld = await doc(B, { ageDays: 91 }); // B has no settings: default 90 → purge
       const bKeep = await doc(B, { ageDays: 89 });
 
-      // A stale image upload (uploaded, never completed). app_user can't backdate it; the owner can.
-      const cd = await import("@/lib/data/candidates");
-      const cand = (await cd.saveCandidate(B, { position: "x", name: "y", symbolName: null, slogan: null, electionDate: null }))!;
-      const img = (await up.createImageUpload(B, { kind: "symbol", candidateId: cand, contentType: "image/jpeg", size: jpeg.length }))!;
-      await fetch(img.uploadUrl, { method: "PUT", body: new Blob([jpeg]), headers: img.headers });
-      const [imgRow] = await owner`update image_uploads set created_at = now() - interval '2 hours' where id = ${img.uploadId} returning r2_key`;
+      // A stale image upload (stored, never completed), inserted 2 hours old by the owner role.
+      const imgKey = r2.newObjectKey(B, "poster");
+      const put = await r2.presignPut(imgKey, "image/jpeg", jpeg.length);
+      await fetch(put.url, { method: "PUT", body: new Blob([jpeg]), headers: put.headers });
+      const [imgRow] = await owner`
+        insert into image_uploads (owner_id, kind, content_type, size_bytes, r2_key, created_at)
+        values (${B}, 'poster', 'image/jpeg', ${jpeg.length}, ${imgKey}, now() - interval '2 hours')
+        returning r2_key`;
 
       const { purgeExpired } = await import("@/lib/purge");
       // Global job: stale pending rows left by earlier test runs may be purged too.

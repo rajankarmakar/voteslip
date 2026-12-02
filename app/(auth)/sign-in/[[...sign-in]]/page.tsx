@@ -10,7 +10,7 @@ export default function SignInPage() {
         <SignIn
           routing="path"
           path="/sign-in"
-          fallbackRedirectUrl="/dashboard"
+          fallbackRedirectUrl="/documents"
           withSignUp={false}
         />
       </div>

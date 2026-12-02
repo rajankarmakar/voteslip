@@ -12,14 +12,13 @@ import { DELETE_ALL_CONFIRM, settingsSchema } from "@/lib/validation/settings";
 
 export type SaveSettingsState = { ok: boolean; message: string } | null;
 
-const FIELDS = ["serialMode", "serialStart", "digits", "paper", "defaultLayout", "ocrLang", "retentionDays"] as const;
+const FIELDS = ["digits", "ocrLang", "retentionDays"] as const;
 
 export async function saveSettings(_prev: SaveSettingsState, formData: FormData): Promise<SaveSettingsState> {
   const userId = await requireUser();
 
   // Only read known fields; anything else in the form is ignored, then .strict() guards the object.
   const raw = Object.fromEntries(FIELDS.map((f) => [f, formData.get(f) ?? undefined]));
-  if (raw.serialMode !== "custom_start") raw.serialStart = "1";
 
   const parsed = settingsSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: "তথ্য সঠিক নয়। আবার দেখুন।" };
@@ -51,5 +50,5 @@ export async function deleteAllDataAction(_prev: DeleteAllState, formData: FormD
     return { message: "সব মোছা যায়নি। আবার চেষ্টা করুন।" };
   }
   revalidatePath("/", "layout");
-  redirect("/dashboard");
+  redirect("/documents");
 }

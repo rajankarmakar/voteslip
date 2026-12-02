@@ -1,6 +1,6 @@
 # ভোটার স্লিপ জেনারেটর (Voter Slip Generator)
 
-Multi-tenant Next.js app: upload voter-list PDFs, auto-crop + OCR in the browser, review, print voter slips.
+Multi-tenant Next.js app: upload voter-list PDFs, find each voter box in the browser, download printable voter slips.
 
 - Spec: [PROJECT_SPEC.md](PROJECT_SPEC.md)
 - Build plan: [docs/PLAN.md](docs/PLAN.md)
