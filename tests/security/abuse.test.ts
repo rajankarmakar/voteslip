@@ -40,25 +40,6 @@ describe("#6 polyglot images", () => {
 
 const storageReady = !!(process.env.TEST_DATABASE_URL && process.env.R2_BUCKET && process.env.R2_ENDPOINT);
 
-describe.skipIf(!storageReady)("#6 polyglot upload end-to-end", () => {
-  test("a JPEG+HTML polyglot is rejected after upload and the object deleted", async () => {
-    const up = await import("@/lib/uploads");
-    const r2 = await import("@/lib/r2");
-    const cd = await import("@/lib/data/candidates");
-    const tenant = await import("@/lib/db/tenant");
-    const s = await import("@/lib/db/schema");
-    const U = "user_gate_poly";
-    await tenant.withUser(U, (tx) => tx.delete(s.candidates));
-    const id = (await cd.saveCandidate(U, { position: "x", name: "y", symbolName: null, slogan: null, electionDate: null }))!;
-    const poly = cat(JPEG, enc("<html><script>alert(document.cookie)</script></html>"));
-    const init = (await up.createImageUpload(U, { kind: "photo", candidateId: id, contentType: "image/jpeg", size: poly.length }))!;
-    await fetch(init.uploadUrl, { method: "PUT", body: new Blob([poly]), headers: init.headers });
-    const [row] = await tenant.withUser(U, (tx) => tx.select().from(s.imageUploads));
-    expect(await up.completeImageUpload(U, init.uploadId)).toEqual({ ok: false, reason: "invalid_file" });
-    expect(await r2.headObject(row.r2Key)).toBeNull();
-  });
-});
-
 describe.skipIf(!process.env.UPSTASH_REDIS_REST_URL)("#10 rate limits", () => {
   let rl: typeof import("@/lib/ratelimit");
   beforeAll(async () => {

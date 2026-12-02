@@ -189,12 +189,9 @@ export function Processor(p: Props) {
           {phase.missing.length > 0 && (
             <p className="tag w">অনুপস্থিত ক্রমিক: {phase.missing.map(serial).join(", ")}</p>
           )}
-          <p>
-            <span className={phase.flagged ? "tag w" : "tag"}>{n(phase.flagged)}টি বক্স যাচাই দরকার</span>
-          </p>
           <div>
-            <Link className="btn" href={`/documents/${p.documentId}/review`}>
-              OCR যাচাই করুন
+            <Link className="btn" href="/documents">
+              তালিকায় ফিরুন
             </Link>
           </div>
         </div>

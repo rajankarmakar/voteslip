@@ -132,7 +132,7 @@ export function DocumentsTable({ rows, digits }: { rows: DocumentRow[]; digits: 
             {rows.map((d) => {
               const st = DOC_STATUS_LABEL[d.status];
               const label = d.fileName || d.areaName || "তালিকা";
-              // Uploaded lists go to OCR; processed lists go to review. Incomplete uploads can only be deleted.
+              // Uploaded lists go to OCR; processed and incomplete ones have nothing to open (only delete).
               const view = documentHref(d.id, d.status);
               const isOn = selected.has(d.id);
               return (

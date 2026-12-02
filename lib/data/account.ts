@@ -1,6 +1,6 @@
 import "server-only";
 import { audit } from "@/lib/audit";
-import { candidates, companyProfile, exportLog, imageUploads, slipFormats, userSettings, voterDocuments } from "@/lib/db/schema";
+import { imageUploads, userSettings, voterDocuments } from "@/lib/db/schema";
 import { withUser } from "@/lib/db/tenant";
 import { deletePrefix } from "@/lib/r2";
 
@@ -17,12 +17,8 @@ export async function deleteAllUserData(userId: string, ip?: string | null, reas
   if (!USER_ID_RE.test(userId)) throw new Error("invalid user id");
   await withUser(userId, async (tx) => {
     await tx.delete(voterDocuments); // voters cascade
-    await tx.delete(candidates); // pending photo/symbol uploads cascade
-    await tx.delete(imageUploads); // pending logo uploads (no candidate)
-    await tx.delete(slipFormats);
-    await tx.delete(exportLog);
+    await tx.delete(imageUploads);
     await tx.delete(userSettings);
-    await tx.delete(companyProfile);
     await audit(tx, userId, `account.data_deleted.${reason}`, undefined, undefined, ip);
   });
   // Rows first: if storage fails the caller errors and a retry finishes the job.

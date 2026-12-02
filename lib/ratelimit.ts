@@ -15,14 +15,8 @@ import { withNoTenant } from "@/lib/db/tenant";
 export const LIMITS = {
   uploadInit: { tokens: 20, windowSec: 3600 },
   ocrSave: { tokens: 120, windowSec: 3600 },
-  export: { tokens: 30, windowSec: 3600 },
   settings: { tokens: 60, windowSec: 3600 },
-  candidates: { tokens: 120, windowSec: 3600 },
-  formats: { tokens: 120, windowSec: 3600 },
-  designs: { tokens: 120, windowSec: 3600 },
-  company: { tokens: 60, windowSec: 3600 },
   bulkDelete: { tokens: 60, windowSec: 3600 },
-  reviewEdit: { tokens: 1200, windowSec: 3600 },
   webhook: { tokens: 60, windowSec: 60 },
 } as const;
 

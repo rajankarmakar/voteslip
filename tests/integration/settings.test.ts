@@ -20,14 +20,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("user settings", () => {
   });
 
   test("two users keep different settings", async () => {
-    await tenant.withUser(A, (tx) => mod.upsertSettings(tx, A, { ...DEFAULT_SETTINGS, digits: "en", paper: "A3" }));
-    await tenant.withUser(B, (tx) =>
-      mod.upsertSettings(tx, B, { ...DEFAULT_SETTINGS, serialMode: "custom_start", serialStart: 500 }),
-    );
+    await tenant.withUser(A, (tx) => mod.upsertSettings(tx, A, { ...DEFAULT_SETTINGS, digits: "en", ocrLang: "ben+eng" }));
+    await tenant.withUser(B, (tx) => mod.upsertSettings(tx, B, { ...DEFAULT_SETTINGS, retentionDays: 7 }));
     const a = await mod.getSettings(A);
     const b = await mod.getSettings(B);
-    expect([a.digits, a.paper, a.serialMode]).toEqual(["en", "A3", "list_order"]);
-    expect([b.digits, b.paper, b.serialMode, b.serialStart]).toEqual(["bn", "A4", "custom_start", 500]);
+    expect([a.digits, a.ocrLang, a.retentionDays]).toEqual(["en", "ben+eng", 90]);
+    expect([b.digits, b.ocrLang, b.retentionDays]).toEqual(["bn", "ben", 7]);
   });
 
   test("upsert updates instead of duplicating", async () => {
