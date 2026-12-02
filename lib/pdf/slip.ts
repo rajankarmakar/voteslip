@@ -1,7 +1,7 @@
 // Slip PDF composition: the approved slip design (artifact R2fjGHWRua6CfDbNkMydNQ, boards
 // SlipCard and Sheet) with each voter's government box copied in unchanged (lib/pdf/box-copy).
 //
-// Every slip of a list carries the same typed text, QR code and poster, so the whole frame is
+// Every slip of a list carries the same typed text and QR code, so the whole frame is
 // drawn ONCE per file as a Form XObject and placed in each slot; only the voter box differs.
 // No voter detail is ever typed, read or rendered here: the box is the government's own drawing.
 //
@@ -53,10 +53,8 @@ export type SlipText = {
 export type SlipSpec = {
   perPage: SlipsPerPage;
   text: SlipText;
-  /** Full public URL the QR code opens (…/p/<code>). */
+  /** Full public URL the QR code opens (…/p/<code>), where the list's poster is shown. */
   qrUrl: string;
-  /** Verified poster JPEG, or null: the ballot-box picture is printed instead. */
-  poster: Uint8Array | null;
 };
 
 /** A voter's box in the source list: 1-based page and fractions of the rendered page. */
@@ -176,7 +174,7 @@ function qrOperators(url: string, x: number, y: number, side: number): PDFOperat
   return ops;
 }
 
-/** Ballot-box picture for lists without a poster: a box, its slot and a paper going in. */
+/** Ballot-box picture under the QR code: a box, its slot and a paper going in. The poster is never printed. */
 function ballotBox(area: Rect): PDFOperator[] {
   const s = Math.min(area.w, area.h * 0.8) * 0.8;
   const cx = area.x + area.w / 2;
@@ -225,10 +223,10 @@ function ballotBox(area: Rect): PDFOperator[] {
 
 // ---------------------------------------------------------------------------------- frame
 
-type FrameDraw = { ops: PDFOperator[]; layout: FrameLayout; posterBox: Rect | null };
+type FrameDraw = { ops: PDFOperator[]; layout: FrameLayout };
 
 /** Everything on a slip except the voter box, in design px (y up). Pure layout + operators. */
-export function frameOperators(spec: SlipSpec, poster: { width: number; height: number } | null): FrameDraw {
+export function frameOperators(spec: SlipSpec): FrameDraw {
   const c = CARD[spec.perPage];
   const t = spec.text;
   const W = SLIP_W;
@@ -286,7 +284,7 @@ export function frameOperators(spec: SlipSpec, poster: { width: number; height: 
   // keeps its own border, so a second frame here would double it.
   const voterArea: Rect = { x: lx, y: footerTop + c.fgap, w: lw, h: top - (footerTop + c.fgap) };
 
-  // ---- right column: badge, then the QR + poster panel
+  // ---- right column: badge, then the QR + ballot-box panel
   const badgeStyle: TextStyle = { family: "serif", weight: 900, size: c.fbadge };
   const badgeH = c.fbadge * 1.3 + 8;
   const badgeRect: Rect = { x: rx, y: innerTop - badgeH, w: c.rw, h: badgeH };
@@ -305,17 +303,9 @@ export function frameOperators(spec: SlipSpec, poster: { width: number; height: 
   ops.push(...qrOperators(spec.qrUrl, rx + (c.rw - qrSide) / 2, qrY + 6, qrSide));
 
   const art: Rect = { x: rx + (c.rw - c.pw) / 2, y: qrY - space - c.ph, w: c.pw, h: c.ph };
-  let posterBox: Rect | null = null;
-  if (poster) {
-    const k = Math.min(art.w / poster.width, art.h / poster.height); // object-fit: contain
-    const w = poster.width * k;
-    const h = poster.height * k;
-    posterBox = { x: art.x + (art.w - w) / 2, y: art.y + (art.h - h) / 2, w, h };
-  } else {
-    ops.push(...ballotBox(art));
-  }
+  ops.push(...ballotBox(art));
 
-  return { ops, layout: { w: W, h: H, voterArea }, posterBox };
+  return { ops, layout: { w: W, h: H, voterArea } };
 }
 
 // ---------------------------------------------------------------------------------- sheets
@@ -359,18 +349,10 @@ export async function composePart(source: Uint8Array, voters: VoterBox[], spec: 
   out.setProducer("voteslip");
   out.setCreator("voteslip");
 
-  const poster = spec.poster ? await out.embedJpg(spec.poster) : null;
-  const draw = frameOperators(spec, poster && { width: poster.width, height: poster.height });
-  const ops = [...draw.ops];
-  const resources: { XObject?: { Poster: PDFRef } } = {};
-  if (poster && draw.posterBox) {
-    const b = draw.posterBox;
-    ops.push(pushGraphicsState(), concatTransformationMatrix(b.w, 0, 0, b.h, b.x, b.y), drawObject("Poster"), popGraphicsState());
-    resources.XObject = { Poster: poster.ref };
-  }
-  const frameStream = out.context.formXObject(ops, {
+  const draw = frameOperators(spec);
+  const frameStream = out.context.formXObject(draw.ops, {
     BBox: [0, 0, draw.layout.w, draw.layout.h],
-    Resources: resources,
+    Resources: {},
   });
   const frame = out.context.register(frameStream);
 

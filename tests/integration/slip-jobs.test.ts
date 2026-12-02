@@ -122,7 +122,7 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     expect(await r2.headObject(oldKey)).not.toBeNull();
 
     await lists.updateListDetails(A, id, { ...details, slipFooter: "অন্য লেখা" });
-    expect(await slips.getSlipJob(A, id)).toEqual({ state: "stale", reason: "text" });
+    expect(await slips.getSlipJob(A, id)).toEqual({ state: "stale" });
     expect(await slips.slipDownloads(A, id)).toBeNull(); // never hand out a PDF with old text
 
     expect(await slips.requestSlips(A, id)).toMatchObject({ state: "queued" });
@@ -159,11 +159,11 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     const id = await scannedList(A, 6);
     await slips.requestSlips(A, id);
     const job = await jobRow(A, id);
-    // a poster that is not in storage: the part cannot be made
+    // a QR address too long for any QR code: the part cannot be made
     await tenant.withUser(A, (tx) =>
       tx
         .update(s.slipJobs)
-        .set({ spec: { ...job.spec, posterKey: `u/${A}/poster/00000000-0000-4000-8000-000000000000` } })
+        .set({ spec: { ...job.spec, qrUrl: `https://voteslip.example/p/${"x".repeat(5000)}` } })
         .where(drizzle.eq(s.slipJobs.id, job.id)),
     );
     expect(await drain()).toEqual(["retry", "retry", "failed"]);
@@ -197,24 +197,25 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     expect(await r2.headObject(key)).toBeNull();
   });
 
-  test("the home table: statuses of many lists at once; a changed poster says so", async () => {
+  test("the home table: statuses of many lists at once; a poster change keeps the PDF, a text change does not", async () => {
     const ready = await scannedList(A, 6);
     const fresh = await scannedList(A, 6);
     await slips.requestSlips(A, ready);
     await drain();
-    // the poster changes: the stale reason is "poster" (no real upload needed for the check)
+    // the poster is shown on the QR page, never printed: changing it keeps the PDF current
     await tenant.withUser(A, (tx) =>
       tx.update(s.voterDocuments).set({ posterKey: `u/${A}/poster/test` }).where(drizzle.eq(s.voterDocuments.id, ready)),
     );
     const unknown = "00000000-0000-4000-8000-000000000000";
     const all = await slips.getSlipJobs(A, [ready, fresh, unknown]);
-    expect(all[ready]).toEqual({ state: "stale", reason: "poster" });
+    expect(all[ready]).toMatchObject({ state: "done" });
     expect(all[fresh]).toEqual({ state: "none" });
     expect(all[unknown]).toEqual({ state: "unavailable" });
     expect(await slips.getSlipJobs(B, [ready])).toEqual({ [ready]: { state: "unavailable" } });
     await tenant.withUser(A, (tx) =>
-      tx.update(s.voterDocuments).set({ posterKey: null }).where(drizzle.eq(s.voterDocuments.id, ready)),
+      tx.update(s.voterDocuments).set({ posterKey: null, slipFooter: "বদলানো লেখা" }).where(drizzle.eq(s.voterDocuments.id, ready)),
     );
+    expect((await slips.getSlipJobs(A, [ready]))[ready]).toEqual({ state: "stale" });
   });
 
   test("home rows: own lists only, newest first, with voter counts and gender", async () => {

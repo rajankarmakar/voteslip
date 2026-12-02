@@ -1,7 +1,6 @@
 // PR 6: slip PDF composition (lib/pdf/slip.ts) on a synthetic voter list (no personal data).
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { createCanvas } from "@napi-rs/canvas";
 import jsQR from "jsqr";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { PDFDocument, PDFName, PDFRawStream, PDFStream } from "pdf-lib";
@@ -14,10 +13,9 @@ import { syntheticVoterList } from "../helpers/synthetic-list";
 
 const URL_ = "https://voteslip.example/p/0123456789abcdef";
 
-const spec = (perPage: SlipsPerPage, poster: Uint8Array | null = null): SlipSpec => ({
+const spec = (perPage: SlipsPerPage): SlipSpec => ({
   perPage,
   qrUrl: URL_,
-  poster,
   text: {
     line1: "আসন্ন ত্রয়োদশ জাতীয় সংসদ নির্বাচন-২০২৬",
     line2: "কুমিল্লা-০৭ (চান্দিনা) আসন",
@@ -111,20 +109,9 @@ describe("slip PDF", () => {
     }
   });
 
-  test("poster: embedded once as an image instead of the ballot box", async () => {
-    const canvas = createCanvas(300, 400);
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#c00";
-    ctx.fillRect(0, 0, 300, 400);
-    const jpeg = new Uint8Array(canvas.toBuffer("image/jpeg"));
-    const pdf = await composePart(list.pdf, list.voters, spec(6, jpeg), partsFor(40, 6)[0]);
-    const doc = await PDFDocument.load(pdf);
-    expect(countSubtype(doc, "/Image")).toBe(1);
-    // Red poster pixels inside the first slip.
-    const c = cell(await renderPdfPage(pdf, 0, PX), 6, 0);
-    let red = 0;
-    for (let i = 0; i < c.data.length; i += 4) if (c.data[i] > 180 && c.data[i + 1] < 60) red++;
-    expect(red).toBeGreaterThan(1000);
+  test("no poster on paper: the frame embeds no image (the poster is on the QR page)", async () => {
+    const pdf = await composePart(list.pdf, list.voters, spec(6), partsFor(40, 6)[0]);
+    expect(countSubtype(await PDFDocument.load(pdf), "/Image")).toBe(0);
   });
 
   test("a voter on a missing source page stops the file (nothing half-printed)", async () => {

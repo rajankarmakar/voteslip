@@ -398,7 +398,6 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
               wardNo: wardNo ? Number(wardNo) : null,
             }}
             perPage={text.perPage}
-            posterUrl={poster?.url ?? null}
             digits={digits}
           />
         </div>

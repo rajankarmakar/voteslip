@@ -27,7 +27,7 @@ export function qrUrlFor(code: string): string {
 
 /** Same list, same settings, same scan → same fingerprint, so the PDFs are reused. */
 export function fingerprint(spec: JobSpec, sourceKey: string, total: number): string {
-  const canon = JSON.stringify([spec.perPage, spec.text, spec.qrUrl, spec.posterKey, sourceKey, total]);
+  const canon = JSON.stringify([spec.perPage, spec.text, spec.qrUrl, sourceKey, total]);
   return createHash("sha256").update(canon).digest("hex");
 }
 
@@ -52,7 +52,6 @@ async function currentMany(tx: Tx, userId: string, ids: string[], lock = false):
       centerName: voterDocuments.centerName,
       areaName: voterDocuments.areaName,
       wardNo: voterDocuments.wardNo,
-      posterKey: voterDocuments.posterKey,
       qrCode: voterDocuments.qrCode,
     })
     .from(voterDocuments)
@@ -82,7 +81,6 @@ async function currentMany(tx: Tx, userId: string, ids: string[], lock = false):
         digits: s?.digits ?? "bn",
       },
       qrUrl: qrUrlFor(doc.qrCode),
-      posterKey: doc.posterKey,
     };
     out.set(doc.id, { spec, fingerprint: fingerprint(spec, doc.r2Key, total), total });
   }
@@ -98,8 +96,8 @@ export type SlipJobView =
   | { state: "unavailable" }
   /** never asked for: ask */
   | { state: "none" }
-  /** the poster or the slip text changed since: ask again */
-  | { state: "stale"; reason: "poster" | "text" }
+  /** the slip text changed since: ask again (the poster is not printed, so it never makes a job stale) */
+  | { state: "stale" }
   | { state: "queued" | "done" | "failed"; total: number; parts: number; done: number; error: string | null };
 
 async function viewMany(tx: Tx, userId: string, ids: string[], now: Map<string, Current>): Promise<Map<string, SlipJobView>> {
@@ -126,7 +124,7 @@ async function viewMany(tx: Tx, userId: string, ids: string[], now: Map<string, 
     const cur = now.get(id)!;
     if (!job) out.set(id, { state: "none" });
     else if (job.fingerprint !== cur.fingerprint) {
-      out.set(id, { state: "stale", reason: job.spec.posterKey !== cur.spec.posterKey ? "poster" : "text" });
+      out.set(id, { state: "stale" });
     } else out.set(id, { state: job.status, total: job.total, parts: job.parts, done: job.done, error: job.error });
   }
   return out;

@@ -306,7 +306,7 @@ function PdfCell({
       return (
         <div className="flex flex-wrap items-center gap-3">
           {job.state === "stale" && (
-            <span className="text-[13px] font-semibold text-[#8a4b00]">{job.reason === "poster" ? "পোস্টার বদলেছে" : "লেখা বদলেছে"}</span>
+            <span className="text-[13px] font-semibold text-[#8a4b00]">লেখা বদলেছে</span>
           )}
           {job.state === "failed" && <span className="text-[13px] font-semibold text-red-700">তৈরি হয়নি</span>}
           <button

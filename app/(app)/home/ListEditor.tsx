@@ -192,7 +192,6 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
             wardNo: form.wardNo ? Number(form.wardNo) : null,
           }}
           perPage={form.perPage}
-          posterUrl={posterUrl}
           digits={digits}
           width={360}
         />
