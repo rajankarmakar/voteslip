@@ -1,23 +1,30 @@
-import Link from "next/link";
+import { currentUser } from "@clerk/nextjs/server";
 import { requireUserOrNotFound } from "@/lib/auth";
-import { getSettings } from "@/lib/data/settings";
+import { getProfile } from "@/lib/data/settings";
+import { getUi } from "@/lib/i18n/server";
 import { DeleteAllData } from "./DeleteAllData";
-import { SettingsForm } from "./SettingsForm";
+import { LanguagePicker } from "./LanguagePicker";
+import { ProfileForm } from "./ProfileForm";
 
+// "সেটিংস" (approved design: artifact 3Dcy6v6yeqGXJzkKeNAMaJ, board Settings): three cards,
+// no sub-menu. The slip text is typed on the Dashboard; digits, OCR language and retention
+// keep their saved values and defaults but are no longer shown.
 export default async function SettingsPage() {
   const userId = await requireUserOrNotFound();
-  const settings = await getSettings(userId);
+  const [{ uiLang, ...profile }, user, { t }] = await Promise.all([getProfile(userId), currentUser(), getUi(userId)]);
+  const email = user?.primaryEmailAddress?.emailAddress ?? user?.emailAddresses[0]?.emailAddress ?? null;
+  // Until a name is saved here: the Google account's.
+  const clerkName = [user?.firstName, user?.lastName].filter(Boolean).join(" ") || null;
+  const named = { ...profile, fullName: profile.fullName || clerkName?.slice(0, 100) || null };
   return (
-    <>
+    <div className="flex max-w-[760px] flex-col gap-5">
       <div>
-        <Link href="/" className="text-[14px]">
-          ← মূল পাতায় ফিরুন
-        </Link>
-        <h1 className="mt-2">সেটিংস</h1>
-        <p className="sub">সাধারণ পছন্দ; স্লিপের লেখা মূল পাতা থেকেও বদলানো যায়</p>
+        <h1>{t.settings.title}</h1>
+        <p className="sub">{t.settings.sub}</p>
       </div>
-      <SettingsForm initial={settings} />
+      <ProfileForm initial={named} email={email} />
+      <LanguagePicker initial={uiLang} />
       <DeleteAllData />
-    </>
+    </div>
   );
 }

@@ -62,7 +62,10 @@ export async function deleteFileAction(raw: unknown): Promise<DeleteFileResult |
   const ip = await ipHash();
   if (!(await allow("bulkDelete", userId, ip))) return { ok: false, reason: "rate_limited" };
   const r = await deleteFile(userId, id.data, ip);
-  if (r.ok) revalidatePath("/");
+  if (r.ok) {
+    revalidatePath("/");
+    revalidatePath("/media");
+  }
   return r;
 }
 

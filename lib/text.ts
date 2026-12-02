@@ -39,3 +39,9 @@ export function fmtNumber(value: number, digits: "bn" | "en" = "bn"): string {
   const s = GROUPING.format(value);
   return digits === "bn" ? toBnDigits(s) : s;
 }
+
+/** A file size for people: "7.9 MB" from 1 MB up, else whole KB (at least 1). */
+export function fmtBytes(bytes: number | null, digits: "bn" | "en" = "bn"): string | null {
+  if (bytes == null) return null;
+  return bytes >= 1048576 ? `${fmtDigits((bytes / 1048576).toFixed(1), digits)} MB` : `${fmtNumber(Math.max(1, Math.round(bytes / 1024)), digits)} KB`;
+}

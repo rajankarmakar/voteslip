@@ -108,6 +108,54 @@ describe.skipIf(!ready)("gallery: pick, reuse, delete", () => {
 
     expect(await gallery.listGallery(B, "pdf")).toEqual([]);
     expect(await gallery.listGallery(B, "image")).toEqual([]);
+
+    // one file, for "স্লিপে ব্যবহার": only your own, only of that kind, only when ready
+    expect(await gallery.getGalleryFile(A, "image", image)).toMatchObject({ id: image, fileName: "poster.jpg", url: expect.stringContaining("X-Amz-Signature=") });
+    expect(await gallery.getGalleryFile(A, "pdf", scanned.id)).toMatchObject({ id: scanned.id, scanned: true, url: null });
+    expect(await gallery.getGalleryFile(A, "pdf", image)).toBeNull();
+    expect(await gallery.getGalleryFile(B, "image", image)).toBeNull();
+    expect(await gallery.getGalleryFile(A, "pdf", pending.fileId)).toBeNull();
+  });
+
+  test("media page: kinds with counts, search, order, paging, PDF state", async () => {
+    const C = "user_gallery_C";
+    await (await import("@/lib/data/account")).deleteAllUserData(C);
+    const all = { q: "", sort: "new" } as const;
+    expect(await gallery.listMedia(C, { page: 1, size: 20 }, all)).toEqual({ rows: [], total: 0, page: 1, counts: { all: 0, pdf: 0, image: 0 } });
+
+    const list = await syntheticVoterList(4);
+    const ok = await uploadedList(C, list.pdf, { gender: "male" }, "ward-07-purush.pdf");
+    await markScanned(C, ok.documentId, list.voters, "ocr_done");
+    await up.createList(C, { fileId: ok.fileId, gender: "female" }); // copied: used twice
+    const other = await syntheticVoterList(3);
+    const bad = await uploadedList(C, other.pdf, { gender: "male" }, "ward-08-mohila.pdf");
+    await markScanned(C, bad.documentId, other.voters, "failed");
+    const img = await uploadFile(C, jpeg(), "image", "poster-dhaner-shish.jpg");
+    await up.createFileUpload(C, { kind: "pdf", contentType: "application/pdf", size: 10 }); // pending: never shown
+
+    const page = await gallery.listMedia(C, { page: 1, size: 20 }, all);
+    expect(page.counts).toEqual({ all: 3, pdf: 2, image: 1 });
+    expect(page.rows.map((r) => r.id)).toEqual([img, bad.fileId, ok.fileId]); // newest first
+    expect(page.rows.find((r) => r.id === ok.fileId)).toMatchObject({ kind: "pdf", lists: 2, scanned: true, voters: 4, failed: false, url: null });
+    expect(page.rows.find((r) => r.id === bad.fileId)).toMatchObject({ lists: 1, scanned: false, voters: null, failed: true });
+    expect(page.rows.find((r) => r.id === img)).toMatchObject({ kind: "image", lists: 0, url: expect.stringContaining("X-Amz-Signature=") });
+    expect(JSON.stringify(page)).not.toContain(`u/${C}/`);
+
+    const pdfs = await gallery.listMedia(C, { page: 1, size: 20 }, { ...all, t: "pdf" });
+    expect([pdfs.total, pdfs.rows.length]).toEqual([2, 2]);
+    const named = await gallery.listMedia(C, { page: 1, size: 20 }, { ...all, q: "WARD-07" });
+    expect(named.rows.map((r) => r.id)).toEqual([ok.fileId]);
+    expect(named.counts).toEqual({ all: 1, pdf: 1, image: 0 });
+    expect((await gallery.listMedia(C, { page: 1, size: 20 }, { ...all, q: "%" })).total).toBe(0); // wildcards are literal
+    expect((await gallery.listMedia(C, { page: 1, size: 20 }, { ...all, sort: "used" })).rows[0].id).toBe(ok.fileId);
+    expect((await gallery.listMedia(C, { page: 1, size: 20 }, { ...all, sort: "name" })).rows.map((r) => r.id)).toEqual([img, ok.fileId, bad.fileId]);
+    expect((await gallery.listMedia(C, { page: 1, size: 20 }, { ...all, sort: "old" })).rows[0].id).toBe(ok.fileId);
+
+    const last = await gallery.listMedia(C, { page: 9, size: 2 }, all); // past the end: the last page
+    expect([last.page, last.rows.length]).toEqual([2, 1]);
+
+    expect((await gallery.listMedia(B, { page: 1, size: 20 }, all)).total).toBe(0);
+    await (await import("@/lib/data/account")).deleteAllUserData(C);
   });
 
   test("delete: a PDF in use is refused; an unused one goes, object too", async () => {

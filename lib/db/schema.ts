@@ -33,6 +33,11 @@ export const userSettings = pgTable("user_settings", {
   slipLine2: text("slip_line2").notNull().default(DEFAULT_SLIP_TEXT.slipLine2),
   slipFooter: text("slip_footer").notNull().default(DEFAULT_SLIP_TEXT.slipFooter),
   perPage: integer("per_page").$type<PerPage>().notNull().default(6),
+  // Profile and app language (migration 0017). The login email stays in Clerk.
+  fullName: text("full_name"),
+  phone: text("phone"),
+  address: text("address"),
+  uiLang: text("ui_lang", { enum: ["bn", "en"] }).notNull().default("bn"),
   updatedAt: updatedAt(),
 });
 

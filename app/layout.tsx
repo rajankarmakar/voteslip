@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Baloo_Da_2, Hind_Siliguri } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
-import { bnIN } from "@clerk/localizations";
+import { auth } from "@clerk/nextjs/server";
+import { bnIN, enUS } from "@clerk/localizations";
+import { getGuestLang, getUi } from "@/lib/i18n/server";
 import "./globals.css";
 
 // next/font self-hosts the font at build time: no runtime Google Fonts request.
@@ -25,17 +27,23 @@ export const metadata: Metadata = {
   description: "ভোটার তালিকা থেকে ভোটার স্লিপ তৈরি",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // A signed-in user's chosen language sets the page language and Clerk's own texts.
+  const { userId } = await auth();
+  const lang = userId ? (await getUi(userId)).lang : await getGuestLang();
   return (
     // `dynamic`: every page renders per request so the CSP nonce is applied
     // and no per-user HTML is ever statically cached (spec §6.4, §7).
     <ClerkProvider
       dynamic
-      localization={bnIN}
+      localization={lang === "en" ? enUS : bnIN}
       signInUrl="/sign-in"
+      signUpUrl="/sign-up"
+      // No usage telemetry to Clerk (the CSP blocks clerk-telemetry.com anyway; this stops the console errors).
+      telemetry={false}
       appearance={{ variables: { colorPrimary: "#0F6B4F", fontFamily: "var(--font-hind-siliguri)" } }}
     >
-      <html lang="bn" className={`${hindSiliguri.variable} ${balooDa.variable} h-full antialiased`}>
+      <html lang={lang} className={`${hindSiliguri.variable} ${balooDa.variable} h-full antialiased`}>
         <body className="min-h-full flex flex-col">{children}</body>
       </html>
     </ClerkProvider>

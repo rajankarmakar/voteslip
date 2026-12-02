@@ -1,70 +1,9 @@
 import "server-only";
-import { and, count, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
-import { clampPage, DEFAULT_PAGE_SIZE, offsetOf } from "@/lib/pagination";
+import { and, eq, inArray } from "drizzle-orm";
 import { audit } from "@/lib/audit";
-import { voterDocuments, voters } from "@/lib/db/schema";
+import { voterDocuments } from "@/lib/db/schema";
 import { withUser } from "@/lib/db/tenant";
 import { deletePrefix } from "@/lib/r2";
-import type { DocumentFilters } from "@/lib/validation/documents";
-
-
-export type DocumentRow = {
-  id: string;
-  fileName: string | null;
-  wardNo: number | null;
-  areaName: string | null;
-  areaNo: string | null;
-  gender: "male" | "female";
-  pageCount: number | null;
-  status: (typeof voterDocuments.$inferSelect)["status"];
-  voterCount: number;
-  createdAt: Date;
-};
-
-/** Escape LIKE wildcards so user input is matched literally. */
-function likeLiteral(s: string) {
-  return `%${s.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
-}
-
-/** One page of the user's lists, newest first, plus the total matching the filters. */
-export async function listDocuments(userId: string, f: DocumentFilters, size = DEFAULT_PAGE_SIZE) {
-  const where: SQL[] = [eq(voterDocuments.ownerId, userId)];
-  if (f.ward) where.push(eq(voterDocuments.wardNo, f.ward));
-  if (f.gender) where.push(eq(voterDocuments.gender, f.gender));
-  if (f.status) where.push(eq(voterDocuments.status, f.status));
-  if (f.q) {
-    const pat = likeLiteral(f.q);
-    where.push(
-      or(ilike(voterDocuments.fileName, pat), ilike(voterDocuments.areaName, pat), ilike(voterDocuments.areaNo, pat))!,
-    );
-  }
-
-  return withUser(userId, async (tx) => {
-    const [{ total }] = await tx.select({ total: count() }).from(voterDocuments).where(and(...where));
-    const paging = clampPage({ page: f.page, size }, total);
-    const rows = await tx
-      .select({
-        id: voterDocuments.id,
-        fileName: voterDocuments.fileName,
-        wardNo: voterDocuments.wardNo,
-        areaName: voterDocuments.areaName,
-        areaNo: voterDocuments.areaNo,
-        gender: voterDocuments.gender,
-        pageCount: voterDocuments.pageCount,
-        status: voterDocuments.status,
-        voterCount: count(voters.id),
-        createdAt: voterDocuments.createdAt,
-      })
-      .from(voterDocuments)
-      .leftJoin(voters, eq(voters.documentId, voterDocuments.id))
-      .where(and(...where))
-      .groupBy(voterDocuments.id)
-      .orderBy(desc(voterDocuments.createdAt), desc(voterDocuments.id))
-      .limit(paging.size)
-      .offset(offsetOf(paging));
-    return { rows: rows as DocumentRow[], total, page: paging.page };
-  });
-}
 
 /** Wards the user actually has, for the filter dropdown. */
 export async function listWards(userId: string): Promise<number[]> {

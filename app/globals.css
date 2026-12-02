@@ -27,6 +27,18 @@ body {
   outline-offset: 2px;
 }
 
+/* Tailwind v4 gives buttons the arrow cursor; every clickable button here shows the hand.
+   In the base layer, so .btn:disabled (wait) and utility classes still win. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
 /* ---------------------------------------------------------------------------
    Component classes ported from the design canvas (design/screens/*.html).
    Use these names so every screen matches the design 1:1.
@@ -44,15 +56,15 @@ body {
   .btn.o { background: #fff; color: var(--color-primary); border: 1px solid var(--color-primary); }
   .lbl { display: block; font-weight: 500; font-size: 14px; }
   .in { display: block; width: 100%; min-height: 44px; margin-top: 4px; border: 1px solid #aebdb4; border-radius: 8px; padding: 8px 12px; font-size: 15px; background: #fff; color: var(--color-ink); }
-  /* Dropdowns: replace the browser's arrow (squeezed against the border) with our own chevron,
-     and keep text clear of it. data: URI is allowed by the CSP img-src. */
+  /* Dropdowns: replace the browser's arrow with a thin chevron (approved design, artifact
+     3Dcy6v6yeqGXJzkKeNAMaJ), and keep text clear of it. data: URI is allowed by the CSP img-src. */
   select.in {
     appearance: none;
     -webkit-appearance: none;
-    padding-right: 40px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%2352625a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+    padding-right: 40px !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%2352625a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 6.5L8 10l3.5-3.5'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
-    background-position: right 14px center;
+    background-position: right 12px center;
     background-size: 16px 16px;
     cursor: pointer;
     text-overflow: ellipsis;
@@ -77,6 +89,19 @@ body {
   .pg:hover { border-color: var(--color-primary); color: var(--color-primary); }
   .pg.on { background: var(--color-primary); border-color: var(--color-primary); color: #fff; font-weight: 600; }
   .pg.off { color: var(--color-muted); opacity: 0.6; }
+}
+
+/* ---- Media page (app/(app)/media): segmented toggles, icon buttons, type tabs ---- */
+@layer components {
+  .seg { display: inline-flex; gap: 2px; border: 1px solid var(--color-border); border-radius: 10px; padding: 3px; background: #fff; }
+  .seg button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; border-radius: 7px; min-height: 36px; padding: 0 12px; font-size: 14px; color: #3b4a42; cursor: pointer; }
+  .seg button:hover { background: #eef3ef; }
+  .seg button[aria-pressed="true"] { background: var(--color-primary); color: #fff; font-weight: 600; }
+  .ib { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--color-muted); cursor: pointer; }
+  .ib:hover { background: #eef3ef; color: var(--color-ink); }
+  .tab { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 10px 4px; border-bottom: 2px solid transparent; color: var(--color-muted); text-decoration: none; }
+  .tab:hover { color: var(--color-ink); }
+  .tab[aria-current="true"] { color: #0b5a41; font-weight: 600; border-bottom-color: var(--color-primary); }
 }
 
 /* ---- Full-page poster (/formats/print) ---- */

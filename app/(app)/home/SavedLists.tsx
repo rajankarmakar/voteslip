@@ -2,10 +2,12 @@
 
 import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Pagination } from "@/components/Pagination";
 import type { HomeRow } from "@/lib/data/lists";
 import type { SlipDownload, SlipJobView } from "@/lib/data/slips";
-import { GENDER_LABEL } from "@/lib/labels";
+import { useT } from "@/lib/i18n/client";
+import type { ListSort } from "@/lib/validation/documents";
 import { fmtDigits, fmtNumber } from "@/lib/text";
 import { deleteListAction, requestSlipsAction, slipDownloadsAction, slipJobsAction } from "../actions";
 import { ListEditor } from "./ListEditor";
@@ -16,6 +18,12 @@ const td = "border-b border-[#efefea] p-3 align-top";
 
 type Props = {
   rows: HomeRow[];
+  /** When each list was made, already formatted on the server (so both renders agree). */
+  dates: Record<string, string>;
+  /** Column sorting: the current order and a link for each sortable column. */
+  sort: { key: ListSort; dir: "asc" | "desc"; hrefs: Record<ListSort, string> };
+  /** Shown instead of the table when nothing matches. */
+  empty: string;
   jobs: Record<string, SlipJobView>;
   total: number;
   page: number;
@@ -24,9 +32,10 @@ type Props = {
   ocrLang: "ben" | "ben+eng";
 };
 
-/** "সংরক্ষিত তালিকা": every list, its slip PDF's state, and what can be done with it. */
+/** The generated-PDF list: every list, its slip PDF's state, and what can be done with it. */
 export function SavedLists(p: Props) {
   const router = useRouter();
+  const t = useT();
   const [jobs, setJobs] = useState(p.jobs);
   const [editing, setEditing] = useState<string | null>(null);
   const n = (v: number) => fmtNumber(v, p.digits);
@@ -54,33 +63,48 @@ export function SavedLists(p: Props) {
 
   if (p.total === 0) {
     return (
-      <section aria-labelledby="saved-h" className="card flex flex-col gap-3 p-6">
-        <h2 id="saved-h" className="text-xl font-bold">
-          সংরক্ষিত তালিকা
-        </h2>
-        <p className="sub">এখনো কোনো তালিকা নেই। উপরে একটি ভোটার তালিকা দিন।</p>
+      <section aria-label={t.generated.tableLabel} className="card p-6">
+        <p className="sub">{p.empty}</p>
       </section>
     );
   }
 
+  const cols: { label: string; sort?: ListSort }[] = [
+    { label: t.generated.colList, sort: "name" },
+    { label: t.common.ward, sort: "ward" },
+    { label: t.generated.colVoters, sort: "voters" },
+    { label: t.common.perPage },
+    { label: t.generated.colMade, sort: "date" },
+    { label: t.generated.colPdf },
+    { label: "" },
+  ];
+
   return (
-    <section aria-labelledby="saved-h" className="card flex flex-col gap-3.5 p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="saved-h" className="text-xl font-bold">
-          সংরক্ষিত তালিকা
-        </h2>
-        <span className="sub text-[13px]">লেখা বা পোস্টার না বদলালে আগের পিডিএফ-ই আবার ডাউনলোড হয়</span>
-      </div>
-      <Pagination total={p.total} page={p.page} size={p.size} digits={p.digits} label="টি তালিকা" />
+    <section aria-label={t.generated.tableLabel} className="card flex flex-col gap-3.5 overflow-hidden p-0">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] border-collapse text-[15px]">
+        <table className="w-full min-w-[900px] border-collapse text-[15px]">
           <thead>
-            <tr className="sub text-left text-[13px]">
-              {["তালিকা", "ওয়ার্ড", "ভোটার", "প্রতি পাতায়", "পিডিএফ", ""].map((h, i) => (
-                <th key={i} scope="col" className="border-b border-[var(--color-border)] px-3 py-2.5 font-semibold">
-                  {h || <span className="sr-only">কাজ</span>}
-                </th>
-              ))}
+            <tr className="sub bg-[#fafbf9] text-left text-[13px]">
+              {cols.map((c, i) => {
+                const on = c.sort === p.sort.key;
+                return (
+                  <th
+                    key={i}
+                    scope="col"
+                    className="border-b border-[var(--color-border)] px-3 py-2.5 font-semibold"
+                    aria-sort={on ? (p.sort.dir === "asc" ? "ascending" : "descending") : undefined}
+                  >
+                    {c.sort ? (
+                      <Link href={p.sort.hrefs[c.sort]} scroll={false} className="inline-flex items-center gap-1 text-[var(--color-muted)] no-underline hover:text-[var(--color-ink)]">
+                        {c.label}
+                        <span aria-hidden="true">{on ? (p.sort.dir === "asc" ? "↑" : "↓") : "↕"}</span>
+                      </Link>
+                    ) : (
+                      c.label || <span className="sr-only">{t.common.actions}</span>
+                    )}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -89,13 +113,14 @@ export function SavedLists(p: Props) {
                 <tr>
                   <td className={td}>
                     <div className="font-semibold">
-                      {r.areaName || r.fileName || "তালিকা"} — {GENDER_LABEL[r.gender]}
+                      {t.common.listTitle(r.areaName || r.fileName || t.common.list, r.gender)}
                     </div>
-                    <div className="sub text-[13px]">{r.centerName || (r.areaName ? r.fileName : null) || "কেন্দ্রের নাম নেই"}</div>
+                    <div className="sub text-[13px]">{r.centerName || (r.areaName ? r.fileName : null) || t.generated.noCenter}</div>
                   </td>
                   <td className={td}>{r.wardNo ? fmtDigits(String(r.wardNo).padStart(2, "0"), p.digits) : "—"}</td>
                   <td className={td}>{r.voterCount ? n(r.voterCount) : "—"}</td>
-                  <td className={td}>{r.perPage === 6 ? "৬টি" : "৪টি"}</td>
+                  <td className={td}>{t.common.perPageN(r.perPage)}</td>
+                  <td className={`${td} sub whitespace-nowrap text-[14px]`}>{p.dates[r.id] ?? "—"}</td>
                   <td className={td}>
                     <PdfCell
                       row={r}
@@ -117,7 +142,7 @@ export function SavedLists(p: Props) {
                 </tr>
                 {editing === r.id && (
                   <tr>
-                    <td colSpan={6} className="border-b border-[#efefea] bg-[#fafaf8] p-4">
+                    <td colSpan={7} className="border-b border-[#efefea] bg-[#fafaf8] p-4">
                       <ListEditor documentId={r.id} digits={p.digits} onClose={() => setEditing(null)} />
                     </td>
                   </tr>
@@ -127,28 +152,32 @@ export function SavedLists(p: Props) {
           </tbody>
         </table>
       </div>
-      <p className="sub text-[13px]">বড় তালিকা প্রতি ৫০০ পাতায় (৩,০০০ স্লিপ) একটি অংশে ভাগ হয় — প্রতিটি অংশ একবারে কাটা যায় এবং নিজের ভেতরে ক্রম ঠিক থাকে।</p>
+      <div className="px-4">
+        <Pagination total={p.total} page={p.page} size={p.size} digits={p.digits} label="lists" />
+      </div>
+      <p className="sub px-4 pb-4 text-[13px]">{t.generated.partsNote}</p>
     </section>
   );
 }
 
 function RowActions({ id, editing, onEdit, onDeleted }: { id: string; editing: boolean; onEdit: () => void; onDeleted: () => void }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   async function remove() {
-    if (!window.confirm("এই তালিকা ও এর স্লিপ পিডিএফ মুছে ফেলবেন? এটি ফেরানো যাবে না।")) return;
+    if (!window.confirm(t.generated.confirmDelete)) return;
     setBusy(true);
     const r = await deleteListAction(id).catch(() => null);
     setBusy(false);
     if (r?.ok) onDeleted();
-    else window.alert("মুছে ফেলা যায়নি। আবার চেষ্টা করুন।");
+    else window.alert(t.generated.deleteFailed);
   }
   return (
     <div className="flex gap-2">
       <button type="button" className="btn o px-3" onClick={onEdit} aria-expanded={editing}>
-        {editing ? "বন্ধ" : "বদলান"}
+        {editing ? t.common.closeShort : t.common.edit}
       </button>
       <button type="button" className="btn o px-3" onClick={remove} disabled={busy}>
-        মুছুন
+        {t.common.delete}
       </button>
     </div>
   );
@@ -172,7 +201,7 @@ function PdfCell({
   onJob: (j: SlipJobView) => void;
   onScanned: () => void;
 }) {
-  const n = (v: number) => fmtNumber(v, digits);
+  const t = useT();
   const active = useSyncExternalStore(scanning.subscribe, scanning.get, scanning.get);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -185,8 +214,8 @@ function PdfCell({
     setBusy(true);
     const r = await requestSlipsAction(row.id).catch(() => null);
     setBusy(false);
-    if (!r) return setError("সার্ভারে সমস্যা হয়েছে।");
-    if (!r.ok) return setError(r.error === "rate_limited" ? "অনেকবার চেষ্টা হয়েছে। পরে চেষ্টা করুন।" : "তৈরি করা যায়নি।");
+    if (!r) return setError(t.common.serverError);
+    if (!r.ok) return setError(r.error === "rate_limited" ? t.common.rateLimited : t.common.makeFailed);
     onJob(r.job);
   }
 
@@ -195,7 +224,7 @@ function PdfCell({
     setBusy(true);
     const r = await slipDownloadsAction(row.id).catch(() => null);
     setBusy(false);
-    if (!r) return setError("ডাউনলোড লিংক তৈরি করা যায়নি।");
+    if (!r) return setError(t.common.downloadLinkFailed);
     if (r.length === 1) window.location.assign(r[0].url);
     else setLinks(r);
   }
@@ -205,7 +234,7 @@ function PdfCell({
     try {
       await scanList(row.id, ocrLang, setScan);
     } catch (e) {
-      setError(scanError(e));
+      setError(scanError(e, t));
     } finally {
       setScan(null);
       onScanned();
@@ -221,14 +250,14 @@ function PdfCell({
   // Not readable yet: being read here, never read, or the reading stopped half way.
   if (row.status !== "ocr_done" && row.status !== "failed") {
     if (scan || active.has(row.id)) {
-      const line = scan?.k === "page" ? `পড়া হচ্ছে… পাতা ${n(scan.pageNo)} / ${n(scan.numPages)}` : "পড়া হচ্ছে…";
+      const line = scan?.k === "page" ? t.newSlip.readingPage(scan.pageNo, scan.numPages) : t.newSlip.reading;
       return <span className="sub text-[13px]" aria-live="polite">{line}</span>;
     }
     return (
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-[13px] text-[#45453f]">পড়া হয়নি</span>
+        <span className="text-[13px] text-[#45453f]">{t.generated.notRead}</span>
         <button type="button" className={linkBtn} onClick={read}>
-          তালিকা পড়ুন
+          {t.generated.readList}
         </button>
         {err}
       </div>
@@ -238,10 +267,10 @@ function PdfCell({
   if (row.status === "failed") {
     return (
       <div className="flex flex-col gap-1">
-        <span className="text-[13px] font-semibold text-[#8a4b00]">তালিকা মেলেনি — স্লিপ হবে না</span>
+        <span className="text-[13px] font-semibold text-[#8a4b00]">{t.generated.mismatch}</span>
         {row.problem && (
           <details className="text-[13px]">
-            <summary className="cursor-pointer">কারণ দেখুন</summary>
+            <summary className="cursor-pointer">{t.generated.seeWhy}</summary>
             {row.problem.split("\n").filter(Boolean).map((l) => (
               <p key={l} className="tag w mt-1">
                 {l}
@@ -250,10 +279,10 @@ function PdfCell({
           </details>
         )}
         {scan ? (
-          <span className="sub text-[13px]">পড়া হচ্ছে…</span>
+          <span className="sub text-[13px]">{t.newSlip.reading}</span>
         ) : (
           <button type="button" className={`${linkBtn} self-start`} onClick={read}>
-            আবার পড়ুন
+            {t.generated.readAgain}
           </button>
         )}
         {err}
@@ -266,7 +295,7 @@ function PdfCell({
       const pct = job.parts ? Math.round((job.done / job.parts) * 100) : 0;
       return (
         <div className="flex items-center gap-3" aria-live="polite">
-          <span className="text-[13px] text-[#45453f]">তৈরি হচ্ছে {n(pct)}%</span>
+          <span className="text-[13px] text-[#45453f]">{t.common.making(pct)}</span>
           <span className="bar w-[120px]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             <i style={{ width: `${Math.max(4, pct)}%` }} />
           </span>
@@ -278,11 +307,11 @@ function PdfCell({
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-[13px] font-semibold text-[#1f6b3a]">
-              প্রস্তুত{job.parts > 1 ? ` · ${n(job.parts)}টি অংশ` : ""}
+              {job.parts > 1 ? t.common.readyParts(job.parts) : t.common.ready}
             </span>
             {!links && (
               <button type="button" className={linkBtn} onClick={download} disabled={busy}>
-                ডাউনলোড
+                {t.common.download}
               </button>
             )}
           </div>
@@ -291,7 +320,7 @@ function PdfCell({
               {links.map((l) => (
                 <li key={l.part}>
                   <a className={linkBtn} href={l.url} download={l.fileName}>
-                    অংশ {n(l.part + 1)} ডাউনলোড ({fmtDigits((l.sizeBytes / 1048576).toFixed(1), digits)} MB)
+                    {t.common.partDownload(l.part + 1, fmtDigits((l.sizeBytes / 1048576).toFixed(1), digits))}
                   </a>
                 </li>
               ))}
@@ -306,16 +335,16 @@ function PdfCell({
       return (
         <div className="flex flex-wrap items-center gap-3">
           {job.state === "stale" && (
-            <span className="text-[13px] font-semibold text-[#8a4b00]">লেখা বদলেছে</span>
+            <span className="text-[13px] font-semibold text-[#8a4b00]">{t.common.textChanged}</span>
           )}
-          {job.state === "failed" && <span className="text-[13px] font-semibold text-red-700">তৈরি হয়নি</span>}
+          {job.state === "failed" && <span className="text-[13px] font-semibold text-red-700">{t.common.notMade}</span>}
           <button
             type="button"
             className="inline-flex min-h-11 items-center rounded-lg bg-[var(--color-primary)] px-3.5 font-semibold text-white"
             onClick={make}
             disabled={busy}
           >
-            {job.state === "none" ? "তৈরি করুন" : "আবার তৈরি করুন"}
+            {job.state === "none" ? t.common.make : t.common.makeAgain}
           </button>
           {err}
         </div>

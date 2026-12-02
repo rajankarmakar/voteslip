@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { GalleryItem } from "@/lib/data/files";
 import type { ListDetailsView } from "@/lib/data/lists";
+import { useT } from "@/lib/i18n/client";
 import { SLIP_LIMITS } from "@/lib/validation/slip";
 import { listDetailsAction, saveListAction, setPosterAction } from "../actions";
 import { FilePicker } from "./FilePicker";
 import { SlipPreview } from "./SlipPreview";
 import { WardInput, wardValue } from "./WardInput";
-import { preparePoster, uploadError, uploadPoster } from "./upload";
+import { preparePoster, problemText, uploadError, uploadPoster } from "./upload";
 
 
 type Form = {
@@ -26,6 +27,7 @@ type Form = {
 /** A saved list's own details and poster. Saving makes its slip PDF stale (made again on ask). */
 export function ListEditor({ documentId, digits, onClose }: { documentId: string; digits: "bn" | "en"; onClose: () => void }) {
   const router = useRouter();
+  const t = useT();
   const posterRef = useRef<HTMLInputElement>(null);
   const [loaded, setLoaded] = useState<ListDetailsView | null | undefined>(undefined);
   const [form, setForm] = useState<Form | null>(null);
@@ -59,8 +61,8 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
     };
   }, [documentId]);
 
-  if (loaded === undefined) return <p className="sub">লোড হচ্ছে…</p>;
-  if (!loaded || !form) return <p className="text-red-700">তালিকাটি পাওয়া যায়নি।</p>;
+  if (loaded === undefined) return <p className="sub">{t.common.loading}</p>;
+  if (!loaded || !form) return <p className="text-red-700">{t.editor.notFound}</p>;
 
   const set = (patch: Partial<Form>) => setForm({ ...form, ...patch });
 
@@ -70,8 +72,8 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
     const details = { ...form!, wardNo: wardValue(form!.wardNo) };
     const r = await saveListAction({ documentId, details }).catch(() => null);
     setBusy(false);
-    if (!r?.ok) return setMessage({ ok: false, text: r?.error === "rate_limited" ? "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে চেষ্টা করুন।" : "সংরক্ষণ করা যায়নি।" });
-    setMessage({ ok: true, text: "সংরক্ষিত হয়েছে" });
+    if (!r?.ok) return setMessage({ ok: false, text: r?.error === "rate_limited" ? t.common.rateLimited : t.editor.saveFailed });
+    setMessage({ ok: true, text: t.common.saved });
     router.refresh();
   }
 
@@ -79,14 +81,14 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
     if (!f) return;
     setMessage(null);
     const p = await preparePoster(f);
-    if (!p.ok) return setMessage({ ok: false, text: p.message });
+    if (!p.ok) return setMessage({ ok: false, text: problemText(p.problem, t) });
     setBusy(true);
     try {
       await uploadPoster(documentId, p.blob, f.name);
       setPosterUrl(URL.createObjectURL(p.blob));
       router.refresh();
     } catch (e) {
-      setMessage({ ok: false, text: uploadError(e) });
+      setMessage({ ok: false, text: uploadError(e, t) });
     } finally {
       setBusy(false);
     }
@@ -99,7 +101,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
     setBusy(true);
     const r = await setPosterAction({ documentId, fileId: item.id }).catch(() => null);
     setBusy(false);
-    if (!r?.ok) return setMessage({ ok: false, text: "ছবি দেওয়া যায়নি। আবার চেষ্টা করুন।" });
+    if (!r?.ok) return setMessage({ ok: false, text: t.editor.pictureFailed });
     setPosterUrl(item.url);
     router.refresh();
   }
@@ -108,7 +110,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
     setBusy(true);
     const r = await setPosterAction({ documentId, fileId: null }).catch(() => null);
     setBusy(false);
-    if (!r?.ok) return setMessage({ ok: false, text: "সরানো যায়নি। আবার চেষ্টা করুন।" });
+    if (!r?.ok) return setMessage({ ok: false, text: t.editor.removeFailed });
     setPosterUrl(null);
     router.refresh();
   }
@@ -123,49 +125,49 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
   return (
     <div className="flex flex-wrap gap-6">
       <div className="grid min-w-0 flex-[1_1_380px] gap-3 sm:grid-cols-2">
-        {field("শিরোনাম (প্রথম লাইন)", "slipLine1", SLIP_LIMITS.line1, true)}
-        {field("দ্বিতীয় লাইন", "slipLine2", SLIP_LIMITS.line2, true)}
-        {field("কেন্দ্রের নাম", "centerName", SLIP_LIMITS.centerName, true)}
-        {field("ভোটার এলাকা", "areaName", SLIP_LIMITS.areaName)}
+        {field(t.newSlip.line1, "slipLine1", SLIP_LIMITS.line1, true)}
+        {field(t.newSlip.line2, "slipLine2", SLIP_LIMITS.line2, true)}
+        {field(t.newSlip.centerName, "centerName", SLIP_LIMITS.centerName, true)}
+        {field(t.newSlip.areaName, "areaName", SLIP_LIMITS.areaName)}
         <label className="lbl">
-          ওয়ার্ড
+          {t.common.ward}
           <WardInput className="in" value={form.wardNo} onChange={(v) => set({ wardNo: v })} digits={digits} />
         </label>
-        {field("নিচের লাইন (তৈরি করেছে)", "slipFooter", SLIP_LIMITS.footer, true)}
+        {field(t.newSlip.footer, "slipFooter", SLIP_LIMITS.footer, true)}
         <label className="lbl">
-          তালিকা
+          {t.common.list}
           <select className="in" value={form.gender} onChange={(e) => set({ gender: e.target.value as "male" | "female" })}>
-            <option value="male">পুরুষ</option>
-            <option value="female">মহিলা</option>
+            <option value="male">{t.common.male}</option>
+            <option value="female">{t.common.female}</option>
           </select>
         </label>
         <fieldset className="flex flex-col gap-2">
-          <legend className="lbl pb-1">প্রতি পাতায়</legend>
+          <legend className="lbl pb-1">{t.common.perPage}</legend>
           <div className="flex gap-4">
             {([6, 4] as const).map((k) => (
               <label key={k} className="flex min-h-11 items-center gap-2">
                 <input type="radio" name={`per-${documentId}`} checked={form.perPage === k} onChange={() => set({ perPage: k })} />
-                {k === 6 ? "৬টি" : "৪টি"}
+                {t.common.perPageN(k)}
               </label>
             ))}
           </div>
         </fieldset>
         <div className="flex flex-col gap-2">
-          <span className="lbl">পোস্টার</span>
+          <span className="lbl">{t.editor.poster}</span>
           <div className="flex flex-wrap items-center gap-2">
             {posterUrl && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={posterUrl} alt="" className="h-11 w-8 rounded object-cover" />
             )}
             <button type="button" className="btn o" onClick={() => posterRef.current?.click()} disabled={busy}>
-              {posterUrl ? "নতুন ছবি" : "ছবি দিন"}
+              {posterUrl ? t.editor.newPicture : t.newSlip.addPicture}
             </button>
             <button type="button" className="btn o" onClick={() => setPicking(true)} disabled={busy}>
-              আগের ছবি
+              {t.editor.oldPicture}
             </button>
             {posterUrl && (
               <button type="button" className="btn o" onClick={removePoster} disabled={busy}>
-                ছবি সরান
+                {t.newSlip.removePicture}
               </button>
             )}
           </div>
@@ -183,10 +185,10 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
         </div>
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
           <button type="button" className="btn" onClick={save} disabled={busy}>
-            {busy ? "অপেক্ষা করুন…" : "সংরক্ষণ করুন"}
+            {busy ? t.common.wait : t.common.save}
           </button>
           <button type="button" className="btn o" onClick={onClose}>
-            বন্ধ করুন
+            {t.common.close}
           </button>
           {message && (
             <p role={message.ok ? "status" : "alert"} className={message.ok ? "text-primary" : "text-red-700"}>
@@ -196,7 +198,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
         </div>
       </div>
       <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-2">
-        <div className="sub text-[14px] font-semibold">নমুনা</div>
+        <div className="sub text-[14px] font-semibold">{t.common.sample}</div>
         <SlipPreview
           text={{
             line1: form.slipLine1,
@@ -211,7 +213,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
           width={360}
         />
         <p className="sub text-[13px]">
-          QR কোডের ঠিকানা:{" "}
+          {t.editor.qrAddress}{" "}
           <a href={`/p/${loaded.qrCode}`} target="_blank" rel="noopener">
             /p/{loaded.qrCode}
           </a>

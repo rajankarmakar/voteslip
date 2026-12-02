@@ -1,21 +1,22 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { DELETE_ALL_CONFIRM } from "@/lib/validation/settings";
+import { useLang, useT } from "@/lib/i18n/client";
+import { confirmsDeleteAll, DELETE_ALL_CONFIRM } from "@/lib/validation/settings";
 import { deleteAllDataAction, type DeleteAllState } from "./actions";
 
 export function DeleteAllData() {
   const [state, action, pending] = useActionState<DeleteAllState, FormData>(deleteAllDataAction, null);
   const [typed, setTyped] = useState("");
+  const t = useT();
+  const word = DELETE_ALL_CONFIRM[useLang().lang];
+  const error = state && { confirm: t.settings.confirmMismatch(word), rate_limited: t.common.rateLimited, failed: t.settings.deleteAllFailed }[state.error];
   return (
     <form action={action} className="card flex flex-col gap-3" style={{ borderColor: "#F1B5AE" }}>
-      <h2 className="text-red-800">সব ডেটা মুছে ফেলুন</h2>
-      <p className="sub">
-        আপনার সব ভোটার তালিকা, ভোটার, প্রার্থী ও ছবি, ফরম্যাট, পিডিএফের ইতিহাস ও সেটিংস স্থায়ীভাবে মুছে যাবে। এটি আর ফেরানো যাবে না।
-        আপনার লগইন অ্যাকাউন্ট থাকবে।
-      </p>
+      <h2 className="text-red-800">{t.settings.deleteAll}</h2>
+      <p className="sub">{t.settings.deleteAllSub}</p>
       <label className="lbl max-w-80">
-        নিশ্চিত করতে লিখুন: <b>{DELETE_ALL_CONFIRM}</b>
+        {t.settings.typeToConfirm} <b>{word}</b>
         <input
           className="in"
           type="text"
@@ -30,13 +31,13 @@ export function DeleteAllData() {
           className="btn"
           style={{ background: "#B42318" }}
           type="submit"
-          disabled={pending || typed.normalize("NFC").trim() !== DELETE_ALL_CONFIRM}
+          disabled={pending || !confirmsDeleteAll(typed)}
         >
-          {pending ? "মুছছে…" : "সব ডেটা মুছুন"}
+          {pending ? t.common.deleting : t.settings.deleteAllButton}
         </button>
-        {state && (
+        {error && (
           <p role="alert" className="text-red-700">
-            {state.message}
+            {error}
           </p>
         )}
       </div>
