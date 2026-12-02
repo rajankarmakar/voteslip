@@ -30,37 +30,34 @@ describe.skipIf(!sample || !existsSync(sample))("sample voter list: 193862_com_6
   }, 60_000);
 });
 
-// Full pipeline on the real sample: render → detect → crop → OCR → parse (spec §10 gate).
-import { runOcr, type PageResult } from "@/lib/ocr/pipeline";
+// Full scan on the real sample: render → detect → OCR each box → keep its serial only (spec §10 gate).
+import { runScan, type PageResult } from "@/lib/ocr/pipeline";
+import { verifyList } from "@/lib/ocr/verify";
 import { createNodeEngine, hasModel } from "../helpers/ocr-engine";
 
-describe.skipIf(!sample || !existsSync(sample) || !hasModel)("sample voter list: full OCR pipeline", () => {
-  test("66 of 66 found, serials 1..66, expected total read from the cover", async () => {
+describe.skipIf(!sample || !existsSync(sample) || !hasModel)("sample voter list: full scan", () => {
+  test("66 of 66 boxes, every printed serial read and in order, cover total 66 → passes the check", async () => {
     const pages = await renderPdfPages(sample!);
     const engine = await createNodeEngine(4);
     const results: PageResult[] = [];
     try {
-      const summary = await runOcr({
+      const summary = await runScan({
         source: { numPages: pages.length, render: async (n) => pages[n - 1] },
         engine,
         onPage: (p) => {
           results.push(p);
         },
       });
-      const voters = results.flatMap((p) => p.voters);
+      const boxes = results.flatMap((p) => p.voters);
       expect(summary.expectedCount).toBe(66);
       expect(summary.found).toBe(66);
-      expect(voters.map((v) => v.serialNo)).toEqual(Array.from({ length: 66 }, (_, i) => i + 1));
       expect(summary.suspiciousPages).toEqual([]);
-
-      // Structural accuracy (field values themselves were checked by hand: see PR 8).
-      const F = ["name", "voterNo", "father", "mother", "profession", "dob", "address"] as const;
-      const filled = F.reduce((n, f) => n + voters.filter((v) => v[f] != null).length, 0);
-      expect(filled / (F.length * 66)).toBeGreaterThanOrEqual(0.95);
-      expect(voters.filter((v) => v.voterNo?.length === 12).length).toBeGreaterThanOrEqual(63);
-      // every flagged box carries a reason; most boxes need no review
-      expect(voters.filter((v) => v.needsReview).every((v) => v.issues.length > 0)).toBe(true);
-      expect(summary.flagged).toBeLessThanOrEqual(7); // ≤ 10%
+      expect(boxes.map((b) => b.serialNo)).toEqual(Array.from({ length: 66 }, (_, i) => i + 1));
+      expect(boxes.map((b) => b.readSerial)).toEqual(Array.from({ length: 66 }, (_, i) => i + 1));
+      expect(summary.misread).toBe(0);
+      // nothing but positions and serials comes out of the scan
+      expect(Object.keys(boxes[0]).sort()).toEqual(["bbox", "pageNo", "readSerial", "serialNo"]);
+      expect(verifyList(boxes, { expectedCount: summary.expectedCount, suspiciousPages: summary.suspiciousPages }).ok).toBe(true);
     } finally {
       await engine.terminate();
     }

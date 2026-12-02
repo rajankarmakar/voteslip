@@ -1,20 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import type { OcrVoter, RunSummary } from "@/lib/ocr/pipeline";
+import type { RunSummary, ScannedBox } from "@/lib/ocr/pipeline";
 
+/** Dev only: scan a local PDF in the browser; shows box positions and serials (no voter text). */
 export function OcrHarness() {
   const [log, setLog] = useState<string[]>([]);
-  const [voters, setVoters] = useState<OcrVoter[]>([]);
+  const [boxes, setBoxes] = useState<ScannedBox[]>([]);
   const [summary, setSummary] = useState<(RunSummary & { ms: number }) | null>(null);
   const add = (s: string) => setLog((l) => [...l, s]);
 
   async function run(file: File) {
     setLog([]);
-    setVoters([]);
+    setBoxes([]);
     setSummary(null);
     const t0 = performance.now();
-    const [{ loadPdf, renderPage }, { createBrowserEngine }, { runOcr }] = await Promise.all([
+    const [{ loadPdf, renderPage }, { createBrowserEngine }, { runScan }] = await Promise.all([
       import("@/lib/ocr/render"),
       import("@/lib/ocr/engine"),
       import("@/lib/ocr/pipeline"),
@@ -24,12 +25,13 @@ export function OcrHarness() {
     const engine = await createBrowserEngine("ben", (p) => p === 100 && add("model loaded"));
     add(`engine: ${engine.size} workers`);
     try {
-      const s = await runOcr({
+      const s = await runScan({
         source: { numPages: pdf.doc.numPages, render: (n) => renderPage(pdf.doc, n) },
         engine,
         onPage: (p) => {
-          add(`page ${p.pageNo}: ${p.boxes} boxes, ${p.voters.filter((v) => v.needsReview).length} flagged${p.suspicious ? `, suspicious: ${p.suspicious}` : ""}`);
-          setVoters((v) => [...v, ...p.voters]);
+          const off = p.voters.filter((v) => v.readSerial !== v.serialNo).length;
+          add(`page ${p.pageNo}: ${p.boxes} boxes, ${off} serial mismatches${p.suspicious ? `, suspicious: ${p.suspicious}` : ""}`);
+          setBoxes((b) => [...b, ...p.voters]);
         },
       });
       setSummary({ ...s, ms: Math.round(performance.now() - t0) });
@@ -45,19 +47,18 @@ export function OcrHarness() {
       <pre className="card text-sm" data-testid="log">{log.join("\n")}</pre>
       {summary && (
         <p className="card" data-testid="summary">
-          expected {String(summary.expectedCount)} · found {summary.found} · flagged {summary.flagged} · {summary.ms} ms
+          expected {String(summary.expectedCount)} · found {summary.found} · misread {summary.misread} · {summary.ms} ms
         </p>
       )}
       <div className="tbl card">
         <table>
           <tbody>
-            {voters.map((v) => (
-              <tr key={v.serialNo}>
-                <td>{v.serialNo}</td>
-                <td>{v.name}</td>
-                <td>{v.voterNo}</td>
-                <td>{v.dob}</td>
-                <td>{v.issues.join(", ")}</td>
+            {boxes.map((b) => (
+              <tr key={b.serialNo}>
+                <td>{b.serialNo}</td>
+                <td>{b.readSerial ?? "—"}</td>
+                <td>p{b.pageNo}</td>
+                <td>{[b.bbox.x, b.bbox.y, b.bbox.w, b.bbox.h].map((v) => v.toFixed(3)).join(", ")}</td>
               </tr>
             ))}
           </tbody>

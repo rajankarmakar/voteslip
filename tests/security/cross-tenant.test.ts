@@ -35,11 +35,10 @@ describe.skipIf(!ready)("security gate #2: user B with user A's ids", () => {
     ids.uploaded = await newDoc(); // uploaded, not processed yet (OCR entry points)
     await ocr.startProcessing(A, ids.processed, false);
     const voters = [1, 2].map((serialNo) => ({
-      serialNo, name: serialNo === 1 ? XSS : "নাম", voterNo: "123456789012", father: null, mother: null, profession: null,
-      dob: null, address: XSS, bbox: { x: 0.1, y: 0.1, w: 0.3, h: 0.1 }, ocrConfidence: 90, needsReview: false, issues: [],
+      serialNo, readSerial: serialNo, bbox: { x: 0.1, y: 0.1, w: 0.3, h: 0.1 },
     }));
     await ocr.saveOcrPage(A, v.saveOcrPageSchema.parse({ documentId: ids.processed, pageNo: 1, voters }));
-    await ocr.finishProcessing(A, { documentId: ids.processed, pageCount: 1, expectedCount: 2 });
+    await ocr.finishProcessing(A, { documentId: ids.processed, pageCount: 1, expectedCount: 2, suspiciousPages: [] });
 
     snapshot = async () => ({
       documents: (await docs.listDocuments(A, { q: "", page: 1 })).rows,
@@ -60,7 +59,7 @@ describe.skipIf(!ready)("security gate #2: user B with user A's ids", () => {
     expect(
       await ocr.saveOcrPage(B, v.saveOcrPageSchema.parse({ documentId: ids.processed, pageNo: 1, voters: [] })),
     ).toBe(false);
-    expect(await ocr.finishProcessing(B, { documentId: ids.processed, pageCount: 1, expectedCount: 1 })).toBeFalsy();
+    expect(await ocr.finishProcessing(B, { documentId: ids.processed, pageCount: 1, expectedCount: 1, suspiciousPages: [] })).toBeFalsy();
     expect(await up.completePdfUpload(B, ids.uploaded)).toEqual({ ok: false, reason: "not_found" });
 
     // documents: list, delete one, bulk delete
@@ -74,11 +73,7 @@ describe.skipIf(!ready)("security gate #2: user B with user A's ids", () => {
 
   test("#8: markup in every user field round-trips verbatim as text", async () => {
     const docs = await import("@/lib/data/documents");
-    const tenant = await import("@/lib/db/tenant");
-    const s = await import("@/lib/db/schema");
     const rows = (await docs.listDocuments(A, { q: "", page: 1 })).rows;
     expect(rows.map((r) => r.areaName)).toEqual([XSS, XSS]);
-    const [first] = await tenant.withUser(A, (tx) => tx.select().from(s.voters).orderBy(s.voters.serialNo));
-    expect([first.name, first.address]).toEqual([XSS, XSS]);
   });
 });

@@ -53,8 +53,7 @@ describe.skipIf(!ready)("bulk delete documents", () => {
     const v = await import("@/lib/validation/ocr");
     await ocr.startProcessing(A, d.id, false);
     await ocr.saveOcrPage(A, v.saveOcrPageSchema.parse({ documentId: d.id, pageNo: 1, voters: [{
-      serialNo: 1, name: "ক", voterNo: "123456789012", father: null, mother: null, profession: null, dob: null,
-      address: null, bbox: { x: 0.1, y: 0.1, w: 0.3, h: 0.1 }, ocrConfidence: 90, needsReview: false, issues: [],
+      serialNo: 1, readSerial: 1, bbox: { x: 0.1, y: 0.1, w: 0.3, h: 0.1 },
     }] }));
     expect(await docs.deleteDocuments(A, [d.id])).toBe(1);
     const { eq, and } = await import("drizzle-orm");

@@ -19,7 +19,7 @@ export default async function ProcessPage({ params }: PageProps<"/documents/[id]
   return (
     <>
       <div>
-        <h1>স্বয়ংক্রিয় ক্রপ ও OCR</h1>
+        <h1>ভোটার বক্স খোঁজা</h1>
         <p className="sub">
           {d.fileName ?? "তালিকা"} · {d.areaName ?? "—"} · {GENDER_LABEL[d.gender]}
         </p>
@@ -27,9 +27,8 @@ export default async function ProcessPage({ params }: PageProps<"/documents/[id]
       <Processor
         documentId={d.id}
         status={d.status}
-        savedPages={ctx.savedPages}
+        problem={d.problem}
         savedVoters={ctx.savedVoters}
-        lastSerial={ctx.lastSerial}
         ocrLang={settings.ocrLang}
         digits={settings.digits}
       />

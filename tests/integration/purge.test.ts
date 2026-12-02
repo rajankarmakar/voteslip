@@ -60,11 +60,10 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
     const d = await doc(user);
     await ocr.startProcessing(user, d.id, false);
     const voters = [1, 2].map((serialNo) => ({
-      serialNo, name: "নাম", voterNo: "123456789012", father: null, mother: null, profession: null, dob: null,
-      address: null, bbox: { x: 0.1, y: 0.1, w: 0.3, h: 0.1 }, ocrConfidence: 90, needsReview: false, issues: [],
+      serialNo, readSerial: serialNo, bbox: { x: 0.1, y: 0.1, w: 0.3, h: 0.1 },
     }));
     await ocr.saveOcrPage(user, v.saveOcrPageSchema.parse({ documentId: d.id, pageNo: 1, voters }));
-    await ocr.finishProcessing(user, { documentId: d.id, pageCount: 1, expectedCount: 2 });
+    await ocr.finishProcessing(user, { documentId: d.id, pageCount: 1, expectedCount: 2, suspiciousPages: [] });
     await tenant.withUser(user, (tx) => settings.upsertSettings(tx, user, DEFAULT_SETTINGS));
   }
 
