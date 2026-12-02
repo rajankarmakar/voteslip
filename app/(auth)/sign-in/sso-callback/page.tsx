@@ -15,10 +15,10 @@ export default function SsoCallbackPage() {
         {t.auth.finishing}
       </p>
       <HandleSSOCallback
-        navigateToApp={({ decorateUrl }) => goToApp(decorateUrl, router.push)}
+        navigateToApp={({ decorateUrl }) => goToApp(decorateUrl)}
         navigateToSignIn={() => router.push("/sign-in")}
-        // A new Google account that still needs something (e.g. a username): the sign-up screen (PR 9).
-        navigateToSignUp={() => router.push("/sign-up/continue")}
+        // Clerk wanted more than Google gave (not expected: Google is the only way in).
+        navigateToSignUp={() => router.push("/sign-in")}
       />
     </>
   );

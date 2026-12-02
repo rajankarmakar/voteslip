@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
 
-// Pieces shared by the sign-in, sign-up and reset screens (approved design, boards Login,
-// Signup, Reset).
+// Pieces of the sign-in screen (approved design, board Login; Google is the only way in).
 
 export function Brand() {
   const t = useT();
@@ -25,11 +24,11 @@ export function Brand() {
 export function AuthCard({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   return (
     <section aria-labelledby="auth-h" className="flex flex-col gap-[18px] rounded-[14px] border border-[var(--color-border)] bg-white p-7">
-      <div className="text-center">
+      <div className="flex flex-col items-center gap-0.5 text-center">
         <h1 id="auth-h" className="text-2xl font-bold">
           {title}
         </h1>
-        {sub && <p className="sub mt-0.5 text-[14px]">{sub}</p>}
+        {sub && <p className="sub text-[14px]">{sub}</p>}
       </div>
       {children}
     </section>
@@ -57,17 +56,6 @@ export function GoogleButton({ onClick, disabled }: { onClick: () => void; disab
   );
 }
 
-export function OrLine() {
-  const t = useT();
-  return (
-    <div className="flex items-center gap-3 text-[13px] text-[var(--color-muted)]">
-      <span className="h-px flex-1 bg-[var(--color-border)]" />
-      {t.auth.or}
-      <span className="h-px flex-1 bg-[var(--color-border)]" />
-    </div>
-  );
-}
-
 export function ErrorAlert({ children }: { children: ReactNode }) {
   return (
     <p role="alert" className="flex items-start gap-2.5 rounded-lg bg-[#fdecea] px-3 py-2.5 text-[14px] text-[#8f1d12]">
@@ -80,38 +68,20 @@ export function ErrorAlert({ children }: { children: ReactNode }) {
   );
 }
 
-/** A password box with a show/hide eye. */
-export function PasswordInput({ name, autoComplete, label }: { name: string; autoComplete: "current-password" | "new-password"; label: string }) {
-  const t = useT();
-  const [shown, setShown] = useState(false);
-  return (
-    <label className="lbl">
-      {label}
-      <span className="relative block">
-        <input className="in !pr-12" type={shown ? "text" : "password"} name={name} autoComplete={autoComplete} required maxLength={128} />
-        <button
-          type="button"
-          className="absolute right-1 top-2 inline-flex h-10 w-10 items-center justify-center rounded-md text-[var(--color-muted)] hover:bg-[#eef3ef]"
-          aria-label={shown ? t.auth.hidePassword : t.auth.showPassword}
-          aria-pressed={shown}
-          onClick={() => setShown((s) => !s)}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-            <circle cx="12" cy="12" r="3" />
-            {shown && <path d="M4 4l16 16" />}
-          </svg>
-        </button>
-      </span>
-    </label>
-  );
+/**
+ * Into the app once Clerk has a session. A full page load, not a client-side push: the
+ * server must read the new session cookie, and the router may still hold the redirect to
+ * /sign-in it cached while signed out (that sent people back to the login after Google).
+ */
+export function goToApp(decorateUrl: (u: string) => string = (u) => u) {
+  window.location.assign(decorateUrl("/"));
 }
 
-/** Where the signed-in user goes after Clerk finishes (handles Clerk's own redirect URLs). */
-export function goToApp(decorateUrl: (u: string) => string, push: (u: string) => void) {
-  const url = decorateUrl("/");
-  if (url.startsWith("http")) window.location.href = url;
-  else push(url);
+/** Clerk refuses a new sign-in/up when this browser already has a session: just go in. */
+export function enterIfSignedIn(error: unknown): boolean {
+  if (clerkCode(error) !== "session_exists") return false;
+  goToApp();
+  return true;
 }
 
 /** The first Clerk error code of a failed call (API errors carry a list). */
