@@ -208,21 +208,22 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
         <div className="flex flex-col gap-2">
           <div className="font-semibold">১. ভোটার তালিকা (পিডিএফ)</div>
           {!fileName ? (
-            <>
-              <label
-                className="flex min-h-11 cursor-pointer items-center gap-3.5 rounded-xl border-2 border-dashed p-4"
-                style={{
-                  borderColor: dragOver ? "var(--color-primary)" : "#8a8a84",
-                  background: dragOver ? "var(--color-primary-tint)" : "#fafaf8",
-                }}
-                onDragOver={(e) => (e.preventDefault(), setDragOver(true))}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragOver(false);
-                  choose(e.dataTransfer.files[0]);
-                }}
-              >
+            // One dashed box: drop or pick a new PDF on the left, or reuse one on the right.
+            <div
+              className="flex min-h-11 flex-wrap items-stretch rounded-xl border-2 border-dashed"
+              style={{
+                borderColor: dragOver ? "var(--color-primary)" : "#8a8a84",
+                background: dragOver ? "var(--color-primary-tint)" : "#fafaf8",
+              }}
+              onDragOver={(e) => (e.preventDefault(), setDragOver(true))}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                choose(e.dataTransfer.files[0]);
+              }}
+            >
+              <label className="flex min-w-0 flex-[1_1_220px] cursor-pointer items-center gap-3.5 p-4">
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0f6b4f" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 16V4" />
                   <path d="M7 9l5-5 5 5" />
@@ -243,10 +244,21 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
                   }}
                 />
               </label>
-              <button type="button" className="btn o self-start" onClick={() => setPicker("pdf")}>
-                আগে আপলোড করা তালিকা থেকে বাছুন
+              <span aria-hidden="true" className="my-3 w-px self-stretch bg-[#c9c9c2]" />
+              <button
+                type="button"
+                className="flex flex-[0_1_auto] items-center gap-2.5 rounded-r-xl p-4 text-left font-semibold text-[var(--color-primary)] hover:bg-[var(--color-primary-tint)]"
+                onClick={() => setPicker("pdf")}
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                </svg>
+                <span className="flex flex-col">
+                  <span>আগের পিডিএফ থেকে বাছুন</span>
+                  <span className="sub text-[13px] font-normal">আবার আপলোড লাগবে না</span>
+                </span>
               </button>
-            </>
+            </div>
           ) : (
             <div className="flex flex-col gap-3 rounded-xl p-3.5" style={{ background: "var(--color-ground)" }}>
               <div className="flex items-center gap-3">
