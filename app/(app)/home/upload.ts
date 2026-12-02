@@ -1,6 +1,7 @@
 // Browser uploads for the home screen: the voter list PDF and a list's poster, both into the
 // gallery (migration 0016). The server hands out a presigned PUT, then checks the stored bytes
 // itself (/api/uploads/*). A file the user already has is not uploaded again.
+import { MAX_PDF_BYTES, sniff } from "@/lib/files";
 import { POSTER_MAX_SIDE, reencodeImage, type ReencodeError } from "@/lib/reencode";
 import { createListAction, setPosterAction } from "../actions";
 
@@ -36,10 +37,13 @@ async function sha256Hex(file: Blob): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** PUT with upload progress (fetch has no upload progress events). */
-function putWithProgress(url: string, body: Blob, headers: Record<string, string>, onPct: (n: number) => void) {
+/** PUT with upload progress (fetch has no upload progress events); `signal` cancels it. */
+function putWithProgress(url: string, body: Blob, headers: Record<string, string>, onPct: (n: number) => void, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error("cancelled"));
     const xhr = new XMLHttpRequest();
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+    xhr.onabort = () => reject(new Error("cancelled"));
     xhr.open("PUT", url);
     for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
     xhr.upload.onprogress = (e) => e.lengthComputable && onPct(Math.round((e.loaded / e.total) * 100));
@@ -50,24 +54,56 @@ function putWithProgress(url: string, body: Blob, headers: Record<string, string
 }
 
 /**
- * Put one file into the gallery; returns its id. When the user already has the same bytes,
- * nothing is uploaded and the stored file's id comes back.
+ * Put one file into the gallery. When the user already has the same bytes, nothing is
+ * uploaded and the stored file's id comes back (`reused`).
  */
-async function uploadFile(
+async function storeFile(
   kind: "pdf" | "image",
   file: Blob,
   fileName: string | undefined,
   onPct: (n: number) => void = () => {},
-): Promise<string> {
+  signal?: AbortSignal,
+): Promise<{ fileId: string; reused: boolean }> {
   const contentType = kind === "pdf" ? "application/pdf" : "image/jpeg";
   const init = await postJson("/api/uploads/init", { kind, contentType, size: file.size, sha256: await sha256Hex(file), fileName });
   if (init.reused) {
     onPct(100);
-    return init.fileId as string;
+    return { fileId: init.fileId as string, reused: true };
   }
-  await putWithProgress(init.uploadUrl, file, init.headers, onPct);
+  await putWithProgress(init.uploadUrl, file, init.headers, onPct, signal);
   const done = await postJson("/api/uploads/complete", { fileId: init.fileId });
-  return done.fileId as string;
+  return { fileId: done.fileId as string, reused: false };
+}
+
+const uploadFile = async (kind: "pdf" | "image", file: Blob, fileName: string | undefined, onPct?: (n: number) => void) =>
+  (await storeFile(kind, file, fileName, onPct)).fileId;
+
+export type GalleryUpload = { ok: true; kind: "pdf" | "image"; reused: boolean } | { ok: false; message: string };
+
+/**
+ * The media page: put one picked or dropped file into the gallery, without making a list.
+ * A PDF (up to 25 MB) goes as it is; a JPG, PNG or WebP image is re-encoded first, like a poster.
+ */
+export async function uploadToGallery(file: File, onPct: (n: number) => void, signal?: AbortSignal): Promise<GalleryUpload> {
+  const type = sniff(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+  try {
+    if (type === "pdf") {
+      if (file.size > MAX_PDF_BYTES) return { ok: false, message: "পিডিএফ ২৫ MB-এর বেশি।" };
+      const r = await storeFile("pdf", file, file.name, onPct, signal);
+      return { ok: true, kind: "pdf", reused: r.reused };
+    }
+    if (type === "jpeg" || type === "png" || type === "webp") {
+      const img = await preparePoster(file);
+      if (!img.ok) return { ok: false, message: img.message };
+      if (signal?.aborted) throw new Error("cancelled");
+      const r = await storeFile("image", img.blob, file.name, onPct, signal);
+      return { ok: true, kind: "image", reused: r.reused };
+    }
+    return { ok: false, message: "শুধু পিডিএফ বা JPG, PNG, WebP ছবি দিন।" };
+  } catch (e) {
+    if (e instanceof Error && e.message === "cancelled") throw e;
+    return { ok: false, message: uploadError(e) };
+  }
 }
 
 export type NewListResult = { documentId: string; scanned: { found: number; expected: number | null } | null };

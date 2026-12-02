@@ -8,6 +8,8 @@ import { Pagination } from "@/components/Pagination";
 import type { MediaItem } from "@/lib/data/files";
 import { fmtDigits, fmtNumber } from "@/lib/text";
 import { deleteFileAction } from "../actions";
+import { DropOverlay, UploadStrip, useFileDrop } from "./MediaUpload";
+import { useUploads } from "./uploads";
 import { useMediaView } from "./view";
 
 /** A gallery file as the page shows it; date and size are formatted on the server. */
@@ -141,7 +143,14 @@ export function MediaFiles({
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [dims, setDims] = useState<Record<string, string>>({});
+  const drag = useFileDrop();
+  const { landed } = useUploads();
   const n = (v: number) => fmtNumber(v, digits);
+
+  // Each uploaded file shows up in the list at once.
+  useEffect(() => {
+    if (landed > 0) router.refresh();
+  }, [landed, router]);
 
   const name = (f: MediaRow) => f.fileName ?? (f.kind === "pdf" ? "ভোটার তালিকা" : "ছবি");
   const tag = (f: MediaRow): Tag => {
@@ -174,7 +183,8 @@ export function MediaFiles({
 
   return (
     <>
-      <section aria-label="ফাইল" className="flex flex-col gap-3.5 rounded-[14px] border-2 border-dashed border-[#c9d3cc] bg-white p-4">
+      <section aria-label="ফাইল — এখানে টেনে এনে ছাড়লে আপলোড হবে" className="relative flex flex-col gap-3.5 rounded-[14px] border-2 border-dashed border-[#c9d3cc] bg-white p-4">
+        <UploadStrip digits={digits} />
         {message && (
           <p role="alert" className="text-[14px] text-red-700">
             {message}
@@ -275,6 +285,15 @@ export function MediaFiles({
             </table>
           </div>
         )}
+
+        <p className="flex items-center justify-center gap-2 text-[13px] text-[var(--color-muted)]">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 16V4M7 9l5-5 5 5" />
+          </svg>
+          যেকোনো জায়গায় পিডিএফ বা ছবি (JPG, PNG, WebP) টেনে এনে ছাড়ুন — আপলোড শুরু হবে
+        </p>
+
+        {drag && <DropOverlay drag={drag} digits={digits} />}
       </section>
 
       <Pagination total={total} page={page} size={size} digits={digits} label="টি ফাইল" />
