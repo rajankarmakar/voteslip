@@ -37,8 +37,10 @@ export const listDetailsSchema = z
     centerName: optionalLine(SLIP_LIMITS.centerName),
     areaName: optionalLine(SLIP_LIMITS.areaName),
     wardNo: z
-      .union([z.literal(""), z.coerce.number().int().min(1).max(99)])
-      .transform((v) => (v === "" ? null : v)),
+      .union([z.literal(""), z.null(), z.coerce.number().int().min(1).max(99)])
+      .transform((v) => (v === "" || v === null ? null : v)),
+    /** Only for the list's own label (মহিলা/পুরুষ); not printed. Absent = unchanged. */
+    gender: z.enum(["male", "female"]).optional(),
   })
   .strict();
 

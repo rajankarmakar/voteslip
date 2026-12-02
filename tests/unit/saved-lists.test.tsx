@@ -1,0 +1,99 @@
+// Home table render (PR 8): each list's PDF state and action; typed text stays text (§15 #8).
+import { beforeAll, expect, mock, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { HomeRow } from "@/lib/data/lists";
+import type { SlipJobView } from "@/lib/data/slips";
+
+mock.module("next/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ replace: () => {}, refresh: () => {}, push: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+// Server actions are never called while rendering; keep their server-only imports out.
+const never = async () => {
+  throw new Error("not called while rendering");
+};
+mock.module("@/app/(app)/actions", () =>
+  Object.fromEntries(
+    [
+      "startScanAction", "saveScanPageAction", "finishScanAction", "listDetailsAction", "saveListAction",
+      "saveDefaultsAction", "removePosterAction", "deleteListAction", "requestSlipsAction", "slipJobsAction",
+      "slipDownloadsAction",
+    ].map((k) => [k, never]),
+  ),
+);
+
+let SavedLists: typeof import("@/app/(app)/home/SavedLists").SavedLists;
+let SlipPreview: typeof import("@/app/(app)/home/SlipPreview").SlipPreview;
+beforeAll(async () => {
+  ({ SavedLists } = await import("@/app/(app)/home/SavedLists"));
+  ({ SlipPreview } = await import("@/app/(app)/home/SlipPreview"));
+});
+
+const id = (i: number) => `00000000-0000-4000-8000-00000000000${i}`;
+const row = (i: number, patch: Partial<HomeRow> = {}): HomeRow => ({
+  id: id(i),
+  fileName: `list${i}.pdf`,
+  centerName: "কেন্দ্র",
+  areaName: `এলাকা ${i}`,
+  wardNo: 9,
+  gender: "female",
+  perPage: 6,
+  status: "ocr_done",
+  problem: null,
+  voterCount: 287,
+  ...patch,
+});
+
+const XSS = "<img src=x onerror=alert(1)>";
+
+test("each state shows its own action; markup in typed text stays text", () => {
+  const jobs: Record<string, SlipJobView> = {
+    [id(1)]: { state: "done", total: 287, parts: 1, done: 1, error: null },
+    [id(2)]: { state: "queued", total: 3120, parts: 2, done: 1, error: null },
+    [id(3)]: { state: "stale", reason: "poster" },
+    [id(4)]: { state: "none" },
+  };
+  const rows = [
+    row(1, { areaName: XSS, centerName: XSS }),
+    row(2),
+    row(3, { perPage: 4 }),
+    row(4),
+    row(5, { status: "uploaded", voterCount: 0 }),
+    row(6, { status: "failed", problem: "ক্রমিক ১২ পাওয়া যায়নি" }),
+  ];
+  const html = renderToStaticMarkup(<SavedLists rows={rows} jobs={jobs} total={6} page={1} size={20} digits="bn" ocrLang="ben" />);
+  expect(html).not.toContain("<img src=x");
+  expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+  expect(html).toContain("২৮৭"); // Bangla digits
+  expect(html).toContain("ডাউনলোড");
+  expect(html).toContain("তৈরি হচ্ছে ৫০%");
+  expect(html).toContain("পোস্টার বদলেছে");
+  expect(html).toContain("আবার তৈরি করুন");
+  expect(html).toContain(">তৈরি করুন<");
+  expect(html).toContain("তালিকা পড়ুন");
+  expect(html).toContain("তালিকা মেলেনি");
+  expect(html).toContain("ক্রমিক ১২ পাওয়া যায়নি");
+  expect(html).not.toContain("ZIP");
+});
+
+test("no lists: a short hint instead of an empty table", () => {
+  const html = renderToStaticMarkup(<SavedLists rows={[]} jobs={{}} total={0} page={1} size={20} digits="bn" ocrLang="ben" />);
+  expect(html).toContain("এখনো কোনো তালিকা নেই");
+  expect(html).not.toContain("<table");
+});
+
+test("slip preview: typed text as text, a placeholder for the voter's box, never voter details", () => {
+  const html = renderToStaticMarkup(
+    <SlipPreview
+      text={{ line1: XSS, line2: "দ্বিতীয়", footer: "নিচে", centerName: "কেন্দ্র", areaName: "এলাকা", wardNo: 9 }}
+      perPage={6}
+      posterUrl={null}
+      digits="bn"
+    />,
+  );
+  expect(html).not.toContain("<img src=x");
+  expect(html).toContain("ওয়ার্ড: ০৯");
+  expect(html).toContain("ভোটারের বক্স — তালিকা থেকে হুবহু");
+  expect(html).not.toContain("পিতা");
+});

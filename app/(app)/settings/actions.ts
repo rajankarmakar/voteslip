@@ -50,5 +50,5 @@ export async function deleteAllDataAction(_prev: DeleteAllState, formData: FormD
     return { message: "সব মোছা যায়নি। আবার চেষ্টা করুন।" };
   }
   revalidatePath("/", "layout");
-  redirect("/documents");
+  redirect("/");
 }

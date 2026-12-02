@@ -1,0 +1,31 @@
+import { requireUserOrNotFound } from "@/lib/auth";
+import { listHomeRows } from "@/lib/data/lists";
+import { getSettings } from "@/lib/data/settings";
+import { getSlipJobs } from "@/lib/data/slips";
+import { parsePaging } from "@/lib/pagination";
+import { NewSlip } from "./home/NewSlip";
+import { SavedLists } from "./home/SavedLists";
+
+// The one screen (approved design: artifact R2fjGHWRua6CfDbNkMydNQ, board Main): give a voter
+// list, type the slip text, get the slip PDF; below, every saved list and its PDF.
+export default async function Home({ searchParams }: PageProps<"/">) {
+  const userId = await requireUserOrNotFound();
+  const paging = parsePaging(await searchParams);
+  const [settings, lists] = await Promise.all([getSettings(userId), listHomeRows(userId, paging)]);
+  const jobs = await getSlipJobs(userId, lists.rows.map((r) => r.id));
+  const { slipLine1, slipLine2, slipFooter, perPage, digits, ocrLang } = settings;
+  return (
+    <>
+      <NewSlip defaults={{ slipLine1, slipLine2, slipFooter, perPage }} digits={digits} ocrLang={ocrLang} />
+      <SavedLists
+        rows={lists.rows}
+        jobs={jobs}
+        total={lists.total}
+        page={lists.page}
+        size={paging.size}
+        digits={digits}
+        ocrLang={ocrLang}
+      />
+    </>
+  );
+}

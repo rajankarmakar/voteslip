@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { audit } from "@/lib/audit";
 import { slipJobs, slipParts, userSettings, voterDocuments, voters, type JobSpec } from "@/lib/db/schema";
 import { withUser, type Tx } from "@/lib/db/tenant";
@@ -34,12 +34,15 @@ export function fingerprint(spec: JobSpec, sourceKey: string, total: number): st
 type Current = { spec: JobSpec; fingerprint: string; total: number };
 
 /**
- * What the list would print now, or null when it cannot be printed (not yours, not scanned,
- * or failed its check). `lock` holds the list row until the transaction ends.
+ * What each list would print now; lists that cannot be printed (not yours, not scanned, or
+ * failed their check) are left out. `lock` holds the list rows until the transaction ends.
  */
-async function current(tx: Tx, userId: string, documentId: string, lock = false): Promise<Current | null> {
+async function currentMany(tx: Tx, userId: string, ids: string[], lock = false): Promise<Map<string, Current>> {
+  const out = new Map<string, Current>();
+  if (ids.length === 0) return out;
   const q = tx
     .select({
+      id: voterDocuments.id,
       status: voterDocuments.status,
       r2Key: voterDocuments.r2Key,
       perPage: voterDocuments.perPage,
@@ -53,65 +56,96 @@ async function current(tx: Tx, userId: string, documentId: string, lock = false)
       qrCode: voterDocuments.qrCode,
     })
     .from(voterDocuments)
-    .where(and(eq(voterDocuments.id, documentId), eq(voterDocuments.ownerId, userId)))
-    .limit(1);
-  const [doc] = lock ? await q.for("update") : await q;
-  if (!doc || doc.status !== "ocr_done") return null;
+    .where(and(inArray(voterDocuments.id, ids), eq(voterDocuments.ownerId, userId), eq(voterDocuments.status, "ocr_done")))
+    .orderBy(voterDocuments.id);
+  const docs = lock ? await q.for("update") : await q;
+  if (docs.length === 0) return out;
   const [s] = await tx.select({ digits: userSettings.digits }).from(userSettings).where(eq(userSettings.ownerId, userId));
-  const [{ total }] = await tx
-    .select({ total: sql<number>`count(*)::int` })
+  const counts = await tx
+    .select({ id: voters.documentId, total: sql<number>`count(*)::int` })
     .from(voters)
-    .where(and(eq(voters.documentId, documentId), eq(voters.ownerId, userId)));
-  if (total === 0) return null;
-  const spec: JobSpec = {
-    perPage: doc.perPage,
-    text: {
-      line1: doc.line1,
-      line2: doc.line2,
-      footer: doc.footer,
-      centerName: doc.centerName,
-      areaName: doc.areaName,
-      wardNo: doc.wardNo,
-      digits: s?.digits ?? "bn",
-    },
-    qrUrl: qrUrlFor(doc.qrCode),
-    posterKey: doc.posterKey,
-  };
-  return { spec, fingerprint: fingerprint(spec, doc.r2Key, total), total };
+    .where(and(inArray(voters.documentId, docs.map((d) => d.id)), eq(voters.ownerId, userId)))
+    .groupBy(voters.documentId);
+  const totals = new Map(counts.map((c) => [c.id, c.total]));
+  for (const doc of docs) {
+    const total = totals.get(doc.id) ?? 0;
+    if (total === 0) continue;
+    const spec: JobSpec = {
+      perPage: doc.perPage,
+      text: {
+        line1: doc.line1,
+        line2: doc.line2,
+        footer: doc.footer,
+        centerName: doc.centerName,
+        areaName: doc.areaName,
+        wardNo: doc.wardNo,
+        digits: s?.digits ?? "bn",
+      },
+      qrUrl: qrUrlFor(doc.qrCode),
+      posterKey: doc.posterKey,
+    };
+    out.set(doc.id, { spec, fingerprint: fingerprint(spec, doc.r2Key, total), total });
+  }
+  return out;
+}
+
+async function current(tx: Tx, userId: string, documentId: string, lock = false): Promise<Current | null> {
+  return (await currentMany(tx, userId, [documentId], lock)).get(documentId) ?? null;
 }
 
 export type SlipJobView =
   /** cannot be printed (not scanned, or failed its check) */
   | { state: "unavailable" }
-  /** never asked for, or the settings changed since: ask again */
-  | { state: "none" | "stale" }
+  /** never asked for: ask */
+  | { state: "none" }
+  /** the poster or the slip text changed since: ask again */
+  | { state: "stale"; reason: "poster" | "text" }
   | { state: "queued" | "done" | "failed"; total: number; parts: number; done: number; error: string | null };
 
-async function view(tx: Tx, userId: string, documentId: string, now: Current | null): Promise<SlipJobView> {
-  if (!now) return { state: "unavailable" };
-  const [job] = await tx
-    .select({ id: slipJobs.id, fingerprint: slipJobs.fingerprint, status: slipJobs.status, total: slipJobs.total, error: slipJobs.error })
+async function viewMany(tx: Tx, userId: string, ids: string[], now: Map<string, Current>): Promise<Map<string, SlipJobView>> {
+  const out = new Map<string, SlipJobView>(ids.map((id) => [id, { state: "unavailable" }]));
+  const printable = ids.filter((id) => now.has(id));
+  if (printable.length === 0) return out;
+  const jobs = await tx
+    .select({
+      id: slipJobs.id,
+      documentId: slipJobs.documentId,
+      fingerprint: slipJobs.fingerprint,
+      spec: slipJobs.spec,
+      status: slipJobs.status,
+      total: slipJobs.total,
+      error: slipJobs.error,
+      parts: sql<number>`(select count(*)::int from slip_parts p where p.job_id = slip_jobs.id)`,
+      done: sql<number>`(select count(*)::int from slip_parts p where p.job_id = slip_jobs.id and p.status = 'done')`,
+    })
     .from(slipJobs)
-    .where(and(eq(slipJobs.documentId, documentId), eq(slipJobs.ownerId, userId)))
-    .limit(1);
-  if (!job) return { state: "none" };
-  if (job.fingerprint !== now.fingerprint) return { state: "stale" };
-  const parts = await tx
-    .select({ status: slipParts.status })
-    .from(slipParts)
-    .where(and(eq(slipParts.jobId, job.id), eq(slipParts.ownerId, userId)));
-  return {
-    state: job.status,
-    total: job.total,
-    parts: parts.length,
-    done: parts.filter((p) => p.status === "done").length,
-    error: job.error,
-  };
+    .where(and(inArray(slipJobs.documentId, printable), eq(slipJobs.ownerId, userId)));
+  const byDoc = new Map(jobs.map((j) => [j.documentId, j]));
+  for (const id of printable) {
+    const job = byDoc.get(id);
+    const cur = now.get(id)!;
+    if (!job) out.set(id, { state: "none" });
+    else if (job.fingerprint !== cur.fingerprint) {
+      out.set(id, { state: "stale", reason: job.spec.posterKey !== cur.spec.posterKey ? "poster" : "text" });
+    } else out.set(id, { state: job.status, total: job.total, parts: job.parts, done: job.done, error: job.error });
+  }
+  return out;
+}
+
+async function view(tx: Tx, userId: string, documentId: string, now: Current | null): Promise<SlipJobView> {
+  const m = now ? new Map([[documentId, now]]) : new Map<string, Current>();
+  return (await viewMany(tx, userId, [documentId], m)).get(documentId)!;
 }
 
 /** Progress of a list's slip PDFs. */
 export async function getSlipJob(userId: string, documentId: string): Promise<SlipJobView> {
   return withUser(userId, async (tx) => view(tx, userId, documentId, await current(tx, userId, documentId)));
+}
+
+/** Progress of several lists' slip PDFs at once (the home table). Unknown ids: "unavailable". */
+export async function getSlipJobs(userId: string, documentIds: string[]): Promise<Record<string, SlipJobView>> {
+  const ids = [...new Set(documentIds)];
+  return withUser(userId, async (tx) => Object.fromEntries(await viewMany(tx, userId, ids, await currentMany(tx, userId, ids))));
 }
 
 /**
