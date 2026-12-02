@@ -28,8 +28,8 @@ export type GalleryItem = {
   url: string | null;
 };
 
-/** The user's ready files of one kind, most recently used first. The storage key never leaves. */
-export async function listGallery(userId: string, kind: FileKind): Promise<GalleryItem[]> {
+/** The user's ready files of one kind (or the one with `id`), most recently used first. */
+async function galleryRows(userId: string, kind: FileKind, id?: string): Promise<GalleryItem[]> {
   const rows = await withUser(userId, (tx) =>
     tx
       .select({
@@ -45,13 +45,23 @@ export async function listGallery(userId: string, kind: FileKind): Promise<Galle
           where d.owner_id = ${userId} and d.file_id = files.id and d.status = 'ocr_done')`,
       })
       .from(files)
-      .where(and(eq(files.ownerId, userId), eq(files.kind, kind), eq(files.status, "ready")))
+      .where(and(eq(files.ownerId, userId), eq(files.kind, kind), eq(files.status, "ready"), id ? eq(files.id, id) : undefined))
       .orderBy(desc(files.lastUsedAt), desc(files.id))
-      .limit(GALLERY_LIMIT),
+      .limit(id ? 1 : GALLERY_LIMIT),
   );
   return Promise.all(
     rows.map(async ({ key, ...r }) => ({ ...r, url: kind === "image" ? await presignGet(key, THUMB_TTL) : null })),
   );
+}
+
+/** The picker's list: the user's ready files of one kind. The storage key never leaves. */
+export function listGallery(userId: string, kind: FileKind): Promise<GalleryItem[]> {
+  return galleryRows(userId, kind);
+}
+
+/** One of the user's own ready files of that kind ("স্লিপে ব্যবহার" on the media page); null otherwise. */
+export async function getGalleryFile(userId: string, kind: FileKind, id: string): Promise<GalleryItem | null> {
+  return (await galleryRows(userId, kind, id))[0] ?? null;
 }
 
 export type MediaItem = {

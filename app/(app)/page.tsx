@@ -1,14 +1,26 @@
 import Link from "next/link";
+import { z } from "zod";
 import { requireUserOrNotFound } from "@/lib/auth";
+import { getGalleryFile } from "@/lib/data/files";
 import { getSettings } from "@/lib/data/settings";
 import { CurrentGeneration } from "./home/CurrentGeneration";
 import { NewSlip } from "./home/NewSlip";
 
 // Dashboard (approved design: artifact 3Dcy6v6yeqGXJzkKeNAMaJ, board Main): the PDFs made from
-// this tab, then the new-slip form, unchanged. Every earlier PDF is on /generated.
-export default async function Home() {
+// this tab, then the new-slip form. Every earlier PDF is on /generated. "স্লিপে ব্যবহার" on the
+// media page lands here with ?pdf=<file id> or ?poster=<file id>: the form starts with that file.
+const fileId = (v: string | string[] | undefined) => z.uuid().safeParse(Array.isArray(v) ? v[0] : v).data ?? null;
+
+export default async function Home({ searchParams }: PageProps<"/">) {
   const userId = await requireUserOrNotFound();
-  const { slipLine1, slipLine2, slipFooter, perPage, digits, ocrLang } = await getSettings(userId);
+  const params = await searchParams;
+  const pdfId = fileId(params.pdf);
+  const posterId = fileId(params.poster);
+  const [{ slipLine1, slipLine2, slipFooter, perPage, digits, ocrLang }, pdf, poster] = await Promise.all([
+    getSettings(userId),
+    pdfId ? getGalleryFile(userId, "pdf", pdfId) : null,
+    posterId ? getGalleryFile(userId, "image", posterId) : null,
+  ]);
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -21,7 +33,7 @@ export default async function Home() {
         </Link>
       </div>
       <CurrentGeneration digits={digits} />
-      <NewSlip defaults={{ slipLine1, slipLine2, slipFooter, perPage }} digits={digits} ocrLang={ocrLang} />
+      <NewSlip defaults={{ slipLine1, slipLine2, slipFooter, perPage }} digits={digits} ocrLang={ocrLang} preset={{ pdf, poster }} />
     </>
   );
 }

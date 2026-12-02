@@ -44,12 +44,15 @@ function Pill({ t }: { t: Tag }) {
 const MENU_W = 176;
 const MENU_H = 96;
 
+/** "স্লিপে ব্যবহার": the Dashboard's new-slip form, started with this file (list PDF or poster). */
+const slipHref = (f: MediaRow) => (f.kind === "pdf" ? `/?pdf=${f.id}` : `/?poster=${f.id}`);
+
 /**
  * The ⋯ menu of one file: use it on a slip, or delete it. It floats above the page (a portal
  * with fixed position), so the table's scroll box can't clip it; it opens upward near the
  * bottom of the screen. Closes on a click outside, Escape, scrolling or resizing.
  */
-function ItemMenu({ name, busy, onDelete }: { name: string; busy: boolean; onDelete: () => void }) {
+function ItemMenu({ name, use, busy, onDelete }: { name: string; use: string; busy: boolean; onDelete: () => void }) {
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -101,7 +104,7 @@ function ItemMenu({ name, busy, onDelete }: { name: string; busy: boolean; onDel
             style={{ top: at.top, left: at.left, width: MENU_W }}
             className="fixed z-50 flex flex-col rounded-[10px] border border-[var(--color-border)] bg-white p-1 shadow-[0_8px_24px_rgba(22,33,28,.16)]"
           >
-            <Link role="menuitem" href="/" className={`${item} text-[var(--color-ink)]`}>
+            <Link role="menuitem" href={use} className={`${item} text-[var(--color-ink)]`}>
               স্লিপে ব্যবহার
             </Link>
             <button
@@ -223,7 +226,7 @@ export function MediaFiles({
                       <Pill t={tag(f)} />
                     </div>
                   </div>
-                  <ItemMenu name={name(f)} busy={busy === f.id} onDelete={() => remove(f)} />
+                  <ItemMenu name={name(f)} use={slipHref(f)} busy={busy === f.id} onDelete={() => remove(f)} />
                 </div>
               </li>
             ))}
@@ -273,10 +276,10 @@ export function MediaFiles({
                     <td className="whitespace-nowrap text-[var(--color-muted)]">{f.date}</td>
                     <td className="whitespace-nowrap">
                       <div className="flex items-center justify-end gap-2">
-                        <Link href="/" className="text-[14px] font-semibold">
+                        <Link href={slipHref(f)} className="text-[14px] font-semibold">
                           স্লিপে ব্যবহার
                         </Link>
-                        <ItemMenu name={name(f)} busy={busy === f.id} onDelete={() => remove(f)} />
+                        <ItemMenu name={name(f)} use={slipHref(f)} busy={busy === f.id} onDelete={() => remove(f)} />
                       </div>
                     </td>
                   </tr>

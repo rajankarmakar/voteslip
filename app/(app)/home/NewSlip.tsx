@@ -39,8 +39,21 @@ type Poster = { k: "new"; blob: Blob; url: string; name: string } | { k: "galler
  * once. Meanwhile the user types the list's centre, area and ward, the slip text and poster.
  * "পিডিএফ তৈরি করুন" saves it all and asks the workers for the slip PDF.
  */
-export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; digits: "bn" | "en"; ocrLang: "ben" | "ben+eng" }) {
+export function NewSlip({
+  defaults,
+  digits,
+  ocrLang,
+  preset,
+}: {
+  defaults: SlipText;
+  digits: "bn" | "en";
+  ocrLang: "ben" | "ben+eng";
+  /** Files chosen on the media page ("স্লিপে ব্যবহার"): start the form with them. */
+  preset?: { pdf: GalleryItem | null; poster: GalleryItem | null };
+}) {
   const router = useRouter();
+  const formRef = useRef<HTMLElement>(null);
+  const presetDone = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const posterRef = useRef<HTMLInputElement>(null);
   const stopRef = useRef(false);
@@ -60,7 +73,9 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
 
   // Only the voter list and slips-per-page are needed; per page starts at 6 every time.
   const [text, setText] = useState<SlipText>({ ...defaults, perPage: 6 });
-  const [poster, setPoster] = useState<Poster | null>(null);
+  const [poster, setPoster] = useState<Poster | null>(() =>
+    preset?.poster ? { k: "gallery", fileId: preset.poster.id, url: preset.poster.url, name: preset.poster.fileName ?? "" } : null,
+  );
   const [posterError, setPosterError] = useState<string | null>(null);
 
   const [busy, setBusy] = useState(false);
@@ -238,8 +253,20 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
     }
   })();
 
+  // Arrived from the media page with a file: use it once, then drop it from the URL so a
+  // reload doesn't make another list.
+  useEffect(() => {
+    if (presetDone.current || !(preset?.pdf || preset?.poster)) return;
+    presetDone.current = true;
+    const pdf = preset.pdf;
+    if (pdf) void Promise.resolve().then(() => pickPdf(pdf)); // starts server work: makes the list
+    router.replace("/", { scroll: false });
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, for the files in the URL
+  }, []);
+
   return (
-    <section aria-labelledby="new-h" className="card flex flex-wrap gap-7 p-6">
+    <section ref={formRef} aria-labelledby="new-h" className="card flex flex-wrap gap-7 p-6">
       <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-5">
         <h2 id="new-h" className="!mb-0 text-2xl font-bold">
           নতুন স্লিপ
