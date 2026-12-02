@@ -69,9 +69,18 @@ describe.skipIf(!ready)("list details, poster, QR", () => {
 
     await tenant.withUser(A, (tx) => settings.upsertSettings(tx, A, { ...mine, slipLine1: "নতুন" }));
     expect((await row(A, id)).slipLine1).toBe("শিরোনাম");
-    // A user without settings starts blank, 6 per page.
+    // A user without settings starts with the default text (migration 0015), 6 per page.
+    const { DEFAULT_SLIP_TEXT } = await import("@/lib/validation/slip");
     const b = await row(B, await list(B));
-    expect([b.slipLine1, b.perPage]).toEqual(["", 6]);
+    expect([b.slipLine1, b.slipLine2, b.slipFooter, b.perPage]).toEqual([
+      DEFAULT_SLIP_TEXT.slipLine1,
+      DEFAULT_SLIP_TEXT.slipLine2,
+      DEFAULT_SLIP_TEXT.slipFooter,
+      6,
+    ]);
+    // Every line is optional: a list may print it blank.
+    expect(await lists.updateListDetails(B, b.id, { ...details, slipLine1: "", slipLine2: "", slipFooter: "" })).toBe(true);
+    expect((await row(B, b.id)).slipFooter).toBe("");
   });
 
   test("details save for the owner only", async () => {
