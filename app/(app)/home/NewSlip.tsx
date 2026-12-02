@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MAX_PDF_BYTES, sniff } from "@/lib/files";
+import { GENDER_LABEL } from "@/lib/labels";
 import { fmtNumber } from "@/lib/text";
 import { DEFAULT_LIST_PLACE, SLIP_LIMITS, type SlipText } from "@/lib/validation/slip";
 import type { GalleryItem } from "@/lib/data/files";
 import { requestSlipsAction, saveDefaultsAction, saveListAction, setPosterAction } from "../actions";
+import { current } from "./current";
 import { FilePicker } from "./FilePicker";
 import { scanError, scanList, type ScanProgress } from "./scan";
 import { SlipPreview } from "./SlipPreview";
@@ -66,7 +68,7 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
   // "make" pressed before the list was read: made as soon as reading passes.
   const [queued, setQueued] = useState(false);
   const queuedRef = useRef(false);
-  const makeRef = useRef<(id: string) => Promise<void>>(async () => {});
+  const makeRef = useRef<(id: string, voters: number | null) => Promise<void>>(async () => {});
 
   const working = scan.k === "uploading" || scan.k === "loading" || scan.k === "page";
 
@@ -109,7 +111,7 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
       setDocumentId(id);
       if (made.scanned) {
         setScan({ k: "ok", found: made.scanned.found, expected: made.scanned.expected });
-        if (queuedRef.current) return makeRef.current(id);
+        if (queuedRef.current) return makeRef.current(id, made.scanned.found);
         return router.refresh();
       }
     } catch (e) {
@@ -120,7 +122,7 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
       const r = await scanList(id, ocrLang, setScan, () => stopRef.current);
       if (!r) return;
       setScan(r.passed ? { k: "ok", found: r.found, expected: r.expected } : { k: "failed", problem: r.problem });
-      if (r.passed && queuedRef.current) return makeRef.current(id);
+      if (r.passed && queuedRef.current) return makeRef.current(id, r.found);
     } catch (e) {
       setScan({ k: "error", message: scanError(e) });
     }
@@ -167,7 +169,7 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
 
   /** The button: make now if the list is read; otherwise make it the moment reading passes. */
   function onMake() {
-    if (scan.k === "ok" && documentId) return make(documentId);
+    if (scan.k === "ok" && documentId) return make(documentId, scan.found);
     if (working) {
       queuedRef.current = true;
       setQueued(true);
@@ -175,7 +177,7 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
     }
   }
 
-  async function make(documentId: string) {
+  async function make(documentId: string, voters: number | null) {
     unqueue();
     setBusy(true);
     setMessage(null);
@@ -193,8 +195,17 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
         }),
       );
       fail(await requestSlipsAction(documentId));
+      current.add({
+        documentId,
+        title: `${areaName.trim() || fileName || "তালিকা"} — ${GENDER_LABEL[gender]}`,
+        centerName: centerName.trim(),
+        wardNo: wardValue(wardNo),
+        voters,
+        perPage: text.perPage,
+        at: Date.now(),
+      });
       reset();
-      setMessage({ ok: true, text: "স্লিপ তৈরি হচ্ছে — নিচের তালিকায় দেখুন।" });
+      setMessage({ ok: true, text: "স্লিপ তৈরি হচ্ছে — উপরে “এখনকার তৈরি”-তে দেখুন।" });
       router.refresh();
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
@@ -230,9 +241,9 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
   return (
     <section aria-labelledby="new-h" className="card flex flex-wrap gap-7 p-6">
       <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-5">
-        <h1 id="new-h" className="text-2xl font-bold">
+        <h2 id="new-h" className="!mb-0 text-2xl font-bold">
           নতুন স্লিপ
-        </h1>
+        </h2>
 
         {/* 1. the list */}
         <div className="flex flex-col gap-2">
