@@ -11,7 +11,8 @@
 // Locally and in CI, DATABASE_URL is already app_user: steps 1, 2 and 6 are skipped.
 //
 // Extra args go to `next start`, e.g. `bun run start -p 3000`.
-import { availableParallelism } from "node:os";
+import { readFileSync } from "node:fs";
+import { availableParallelism, totalmem } from "node:os";
 import postgres from "postgres";
 import { sslFor } from "../lib/db/ssl";
 import { storageConfig } from "../lib/storage-config";
@@ -24,6 +25,7 @@ import {
   isOwnerUrl,
   prepareDatabase,
   releasePurge,
+  machine,
   workerCount,
 } from "./launcher";
 
@@ -53,7 +55,15 @@ let stopping = false; // a shutdown was asked for (redeploy), or Next.js exited
 
 // ---- slip PDF workers: restarted if one exits, until shutdown
 const workers = new Set<ReturnType<typeof Bun.spawn>>();
-const nWorkers = env.DATABASE_URL ? workerCount(env, availableParallelism()) : 0;
+const readFile = (p: string) => {
+  try {
+    return readFileSync(p, "utf8");
+  } catch {
+    return null;
+  }
+};
+const box = machine(readFile, availableParallelism(), totalmem());
+const nWorkers = env.DATABASE_URL ? workerCount(env, box) : 0;
 function startWorker(i: number) {
   const w = Bun.spawn([process.execPath, "--conditions=react-server", "scripts/worker.ts"], {
     env: { ...childEnv(env, set), SLIP_WORKER_NAME: `worker ${i + 1}` },
@@ -68,7 +78,10 @@ function startWorker(i: number) {
   });
 }
 for (let i = 0; i < nWorkers; i++) startWorker(i);
-log(`${nWorkers} slip worker(s)`);
+log(
+  `${nWorkers} slip worker(s)${env.SLIP_WORKERS ? " (SLIP_WORKERS)" : ""}; ` +
+    `${box.cpus} CPU(s), ${Math.round(box.memBytes / 1048576)} MB memory available`,
+);
 
 let requested = false;
 for (const sig of ["SIGTERM", "SIGINT"] as const) {

@@ -6,12 +6,12 @@
 //     --voters N      total voters (default 1000000)
 //     --per-list N    voters per ordinary list (default 3000; one part each at 6 per page)
 //     --big N         voters in one big list on top, split into parts (default 30000; 0 = none)
-//     --workers N     worker processes (default: as `bun start` would, CPUs − 1, at most 8)
+//     --workers N     worker processes (default: as `bun start` would on this machine)
 //     --per-page 6|4  slips per sheet (default 6)
 //     --keep          leave the data in place afterwards
 //
 // Needs TEST_DATABASE_URL and TEST_R2_BUCKET (bun run setup); refuses to touch anything else.
-import { availableParallelism } from "node:os";
+import { availableParallelism, totalmem } from "node:os";
 import { parseArgs } from "node:util";
 import { PDFDocument } from "pdf-lib";
 import { workerCount } from "../launcher";
@@ -31,7 +31,7 @@ const TOTAL = Number(opt.voters);
 const PER_LIST = Number(opt["per-list"]);
 const BIG = Number(opt.big);
 const PER_PAGE = Number(opt["per-page"]) as 4 | 6;
-const WORKERS = opt.workers ? Number(opt.workers) : workerCount({}, availableParallelism());
+const WORKERS = opt.workers ? Number(opt.workers) : workerCount({}, { cpus: availableParallelism(), memBytes: totalmem() });
 if (![TOTAL, PER_LIST, BIG, WORKERS].every((v) => Number.isInteger(v) && v >= 0) || PER_LIST < 1 || (PER_PAGE !== 4 && PER_PAGE !== 6)) {
   throw new Error("bad options");
 }
