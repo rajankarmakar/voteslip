@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { SlipText } from "@/lib/pdf/slip";
+import { DEFAULT_SLIP_TEXT } from "@/lib/validation/slip";
 
 export const gender = pgEnum("gender", ["male", "female"]);
 // "reviewed" is retired (migration 0012) but stays in the Postgres enum, which cannot drop values.
@@ -28,9 +29,9 @@ export const userSettings = pgTable("user_settings", {
   ocrLang: text("ocr_lang", { enum: ["ben", "ben+eng"] }).notNull().default("ben"),
   retentionDays: integer("retention_days").notNull().default(90),
   // Shared slip defaults (migration 0013); a new list copies them.
-  slipLine1: text("slip_line1").notNull().default(""),
-  slipLine2: text("slip_line2").notNull().default(""),
-  slipFooter: text("slip_footer").notNull().default(""),
+  slipLine1: text("slip_line1").notNull().default(DEFAULT_SLIP_TEXT.slipLine1),
+  slipLine2: text("slip_line2").notNull().default(DEFAULT_SLIP_TEXT.slipLine2),
+  slipFooter: text("slip_footer").notNull().default(DEFAULT_SLIP_TEXT.slipFooter),
   perPage: integer("per_page").$type<PerPage>().notNull().default(6),
   updatedAt: updatedAt(),
 });

@@ -26,7 +26,13 @@ export const slipTextShape = {
 export const slipTextSchema = z.object(slipTextShape).strict();
 export type SlipText = z.infer<typeof slipTextSchema>;
 
-export const DEFAULT_SLIP_TEXT: SlipText = { slipLine1: "", slipLine2: "", slipFooter: "", perPage: 6 };
+/** The approved design's sample text (migration 0015 sets the same column defaults). */
+export const DEFAULT_SLIP_TEXT: SlipText = {
+  slipLine1: "আসন্ন ত্রয়োদশ জাতীয় সংসদ নির্বাচন-২০২৬",
+  slipLine2: "কুমিল্লা-০৭ (চান্দিনা) আসন",
+  slipFooter: "[দোকানের নাম] [মোবাইল]",
+  perPage: 6,
+};
 
 const optionalLine = (max: number) => oneLine(max).transform((s) => s || null);
 

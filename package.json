@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "bun scripts/start.ts",
     "worker": "bun --conditions=react-server scripts/worker.ts",
+    "scale:1m": "bun --conditions=react-server scripts/dev/million.ts",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "bun test",

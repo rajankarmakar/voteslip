@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { audit } from "@/lib/audit";
 import { imageUploads, userSettings, voterDocuments } from "@/lib/db/schema";
+import { DEFAULT_SLIP_TEXT } from "@/lib/validation/slip";
 import { withUser } from "@/lib/db/tenant";
 import { isCleanImage, MAX_IMAGE_BYTES, MAX_PDF_BYTES, sniff } from "@/lib/files";
 import { deleteObject, headObject, newObjectKey, presignPut, readHead, readObject } from "@/lib/r2";
@@ -29,7 +30,7 @@ export async function createPdfUpload(userId: string, input: PdfUploadInit, ip?:
       .limit(1);
     const [row] = await tx
       .insert(voterDocuments)
-      .values({ ownerId: userId, ...defaults, ...meta, r2Key: key, sizeBytes: size, sha256, status: "pending" })
+      .values({ ownerId: userId, ...(defaults ?? DEFAULT_SLIP_TEXT), ...meta, r2Key: key, sizeBytes: size, sha256, status: "pending" })
       .returning({ id: voterDocuments.id });
     await audit(tx, userId, "document.upload_init", "voter_documents", row.id, ip);
     return row.id;
