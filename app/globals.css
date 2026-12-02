@@ -27,6 +27,18 @@ body {
   outline-offset: 2px;
 }
 
+/* Tailwind v4 gives buttons the arrow cursor; every clickable button here shows the hand.
+   In the base layer, so .btn:disabled (wait) and utility classes still win. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
 /* ---------------------------------------------------------------------------
    Component classes ported from the design canvas (design/screens/*.html).
    Use these names so every screen matches the design 1:1.
