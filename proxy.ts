@@ -44,7 +44,7 @@ export default clerkMiddleware(
 export const config = {
   matcher: [
     // Everything except Next internals and static files.
-    "/((?!_next/static|_next/image|favicon.ico|pdfjs/|tesseract/|.*\\.(?:css|js|woff2?|png|jpe?g|webp|ico|traineddata|wasm|map)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|pdfjs/|tesseract/|.*\\.(?:css|js|woff2?|png|jpe?g|webp|svg|ico|traineddata|wasm|map)$).*)",
     "/(api|trpc)(.*)",
   ],
 };
