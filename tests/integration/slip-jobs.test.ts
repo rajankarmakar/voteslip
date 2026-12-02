@@ -1,0 +1,247 @@
+// PR 7: slip PDF jobs, workers and download (migration 0014, lib/data/slips, lib/slips/worker).
+import { beforeAll, describe, expect, test } from "bun:test";
+import { PDFDocument } from "pdf-lib";
+import { syntheticVoterList } from "../helpers/synthetic-list";
+import { uploadFile, uploadedList } from "../helpers/lists";
+
+const ready = !!(process.env.TEST_DATABASE_URL && process.env.R2_BUCKET && process.env.R2_ENDPOINT);
+
+describe.skipIf(!ready)("slip jobs, workers, download", () => {
+  const A = "user_slipjob_A";
+  const B = "user_slipjob_B";
+  let up: typeof import("@/lib/uploads");
+  let slips: typeof import("@/lib/data/slips");
+  let worker: typeof import("@/lib/slips/worker");
+  let lists: typeof import("@/lib/data/lists");
+  let r2: typeof import("@/lib/r2");
+  let tenant: typeof import("@/lib/db/tenant");
+  let s: typeof import("@/lib/db/schema");
+  let drizzle: typeof import("drizzle-orm");
+
+  const details = {
+    centerName: "কেন্দ্র",
+    areaName: "এলাকা",
+    wardNo: 3,
+    slipLine1: "প্রথম লাইন",
+    slipLine2: "দ্বিতীয় লাইন",
+    slipFooter: "নিচের লাইন",
+    perPage: 6 as const,
+  };
+
+  /** A scanned, checked list of `count` synthetic voters (made-up boxes, no personal data). */
+  async function scannedList(user: string, count: number) {
+    const list = await syntheticVoterList(count);
+    const { documentId: id } = await uploadedList(user, list.pdf);
+    // Same synthetic bytes as an earlier list: the gallery copied its checked boxes already.
+    if (!(await lists.scanState(user, id))) await tenant.withUser(user, async (tx) => {
+      for (let i = 0; i < list.voters.length; i += 1000) {
+        await tx.insert(s.voters).values(
+          list.voters.slice(i, i + 1000).map((v, k) => ({
+            ownerId: user,
+            documentId: id,
+            serialNo: i + k + 1,
+            readSerial: i + k + 1,
+            pageNo: v.pageNo,
+            bbox: v.bbox,
+          })),
+        );
+      }
+      await tx.update(s.voterDocuments).set({ status: "ocr_done" }).where(drizzle.eq(s.voterDocuments.id, id));
+    });
+    await lists.updateListDetails(user, id, details);
+    return id;
+  }
+
+  /** Run workers until the queue is empty. */
+  async function drain() {
+    const seen: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      const r = await worker.runOnePart();
+      if (r === "idle") return seen;
+      seen.push(r);
+    }
+    throw new Error("queue did not drain");
+  }
+
+  const jobRow = async (user: string, documentId: string) => {
+    const [j] = await tenant.withUser(user, (tx) =>
+      tx.select().from(s.slipJobs).where(drizzle.eq(s.slipJobs.documentId, documentId)),
+    );
+    return j;
+  };
+
+  beforeAll(async () => {
+    process.env.APP_ORIGIN ??= "https://voteslip.test";
+    up = await import("@/lib/uploads");
+    slips = await import("@/lib/data/slips");
+    worker = await import("@/lib/slips/worker");
+    lists = await import("@/lib/data/lists");
+    r2 = await import("@/lib/r2");
+    tenant = await import("@/lib/db/tenant");
+    s = await import("@/lib/db/schema");
+    drizzle = await import("drizzle-orm");
+    const acc = await import("@/lib/data/account");
+    for (const u of [A, B]) await acc.deleteAllUserData(u);
+    await drain(); // nothing of another run may be left in the shared queue
+  });
+
+  test("ask → a worker makes the PDF → download; asking again reuses it", async () => {
+    const id = await scannedList(A, 40);
+    expect(await slips.getSlipJob(A, id)).toEqual({ state: "none" });
+    expect(await slips.slipDownloads(A, id)).toBeNull();
+
+    const first = await slips.requestSlips(A, id);
+    expect(first).toMatchObject({ state: "queued", total: 40, parts: 1, done: 0 });
+    const job = await jobRow(A, id);
+    expect(job.spec.qrUrl).toMatch(/^https?:\/\/[^/]+\/p\/[0-9a-f]{16}$/);
+    expect(job.spec.text.line1).toBe(details.slipLine1);
+
+    expect(await drain()).toEqual(["done"]);
+    expect(await slips.getSlipJob(A, id)).toMatchObject({ state: "done", parts: 1, done: 1 });
+
+    const links = await slips.slipDownloads(A, id);
+    expect(links).toHaveLength(1);
+    const res = await fetch(links![0].url);
+    expect(res.ok).toBe(true);
+    expect(res.headers.get("content-disposition")).toContain("attachment");
+    const pdf = await PDFDocument.load(new Uint8Array(await res.arrayBuffer()));
+    expect(pdf.getPageCount()).toBe(Math.ceil(40 / 6));
+
+    // nothing changed: same job, same file, no new work
+    expect(await slips.requestSlips(A, id)).toMatchObject({ state: "done" });
+    expect((await jobRow(A, id)).id).toBe(job.id);
+    expect(await worker.runOnePart()).toBe("idle");
+  });
+
+  test("a changed setting makes the PDFs stale; asking again replaces them", async () => {
+    const id = await scannedList(A, 12);
+    await slips.requestSlips(A, id);
+    await drain();
+    const [oldKey] = await partKeys(A, id);
+    expect(await r2.headObject(oldKey)).not.toBeNull();
+
+    await lists.updateListDetails(A, id, { ...details, slipFooter: "অন্য লেখা" });
+    expect(await slips.getSlipJob(A, id)).toEqual({ state: "stale" });
+    expect(await slips.slipDownloads(A, id)).toBeNull(); // never hand out a PDF with old text
+
+    expect(await slips.requestSlips(A, id)).toMatchObject({ state: "queued" });
+    expect(await r2.headObject(oldKey)).toBeNull();
+    await drain();
+    expect(await slips.getSlipJob(A, id)).toMatchObject({ state: "done" });
+    expect((await jobRow(A, id)).spec.text.footer).toBe("অন্য লেখা");
+  });
+
+  test("a big list is split into parts that several workers share", async () => {
+    const id = await scannedList(A, 3001); // 501 sheets at 6 per page: two parts
+    expect(await slips.requestSlips(A, id)).toMatchObject({ state: "queued", total: 3001, parts: 2 });
+    const results = await Promise.all([worker.runOnePart(), worker.runOnePart()]);
+    expect(results.sort()).toEqual(["done", "done"]);
+    expect(await slips.getSlipJob(A, id)).toMatchObject({ state: "done", parts: 2, done: 2 });
+    const links = (await slips.slipDownloads(A, id))!;
+    expect(links.map((l) => l.fileName)).toEqual([expect.stringMatching(/-slips-1-of-2\.pdf$/), expect.stringMatching(/-slips-2-of-2\.pdf$/)]);
+    const last = await PDFDocument.load(new Uint8Array(await (await fetch(links[1].url)).arrayBuffer()));
+    expect(last.getPageCount()).toBe(1); // the 3,001st voter
+  }, 60_000);
+
+  test("re-scanning a list drops its job; a worker still on it throws its PDF away", async () => {
+    const id = await scannedList(A, 6);
+    await slips.requestSlips(A, id);
+    const { startProcessing } = await import("@/lib/data/ocr");
+    await startProcessing(A, id, true);
+    expect(await jobRow(A, id)).toBeUndefined();
+    expect(await slips.getSlipJob(A, id)).toEqual({ state: "unavailable" });
+    expect(await slips.requestSlips(A, id)).toEqual({ state: "unavailable" });
+    expect(await worker.runOnePart()).toBe("idle");
+  });
+
+  test("a part that keeps failing fails its job after 3 tries; asking again starts over", async () => {
+    const id = await scannedList(A, 6);
+    await slips.requestSlips(A, id);
+    const job = await jobRow(A, id);
+    // a QR address too long for any QR code: the part cannot be made
+    await tenant.withUser(A, (tx) =>
+      tx
+        .update(s.slipJobs)
+        .set({ spec: { ...job.spec, qrUrl: `https://voteslip.example/p/${"x".repeat(5000)}` } })
+        .where(drizzle.eq(s.slipJobs.id, job.id)),
+    );
+    expect(await drain()).toEqual(["retry", "retry", "failed"]);
+    const v = await slips.getSlipJob(A, id);
+    expect(v).toMatchObject({ state: "failed" });
+    expect(await slips.slipDownloads(A, id)).toBeNull();
+
+    expect(await slips.requestSlips(A, id)).toMatchObject({ state: "queued" });
+    expect((await jobRow(A, id)).id).not.toBe(job.id);
+    expect(await drain()).toEqual(["done"]);
+  });
+
+  test("another user can neither see, ask for nor download a list's slips", async () => {
+    const id = await scannedList(A, 6);
+    await slips.requestSlips(A, id);
+    await drain();
+    expect(await slips.getSlipJob(B, id)).toEqual({ state: "unavailable" });
+    expect(await slips.requestSlips(B, id)).toEqual({ state: "unavailable" });
+    expect(await slips.slipDownloads(B, id)).toBeNull();
+    expect(await jobRow(B, id)).toBeUndefined();
+  });
+
+  test("deleting the list deletes its slip PDFs", async () => {
+    const id = await scannedList(A, 6);
+    await slips.requestSlips(A, id);
+    await drain();
+    const [key] = await partKeys(A, id);
+    expect(await r2.headObject(key)).not.toBeNull();
+    const docs = await import("@/lib/data/documents");
+    expect(await docs.deleteDocument(A, id)).toBe(true);
+    expect(await r2.headObject(key)).toBeNull();
+  });
+
+  test("the home table: statuses of many lists at once; a poster change keeps the PDF, a text change does not", async () => {
+    const ready = await scannedList(A, 6);
+    const fresh = await scannedList(A, 6);
+    await slips.requestSlips(A, ready);
+    await drain();
+    // the poster is shown on the QR page, never printed: changing it keeps the PDF current
+    const image = await uploadFile(A, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]), "image");
+    expect(await up.setListPoster(A, ready, image)).toBe(true);
+    const unknown = "00000000-0000-4000-8000-000000000000";
+    const all = await slips.getSlipJobs(A, [ready, fresh, unknown]);
+    expect(all[ready]).toMatchObject({ state: "done" });
+    expect(all[fresh]).toEqual({ state: "none" });
+    expect(all[unknown]).toEqual({ state: "unavailable" });
+    expect(await slips.getSlipJobs(B, [ready])).toEqual({ [ready]: { state: "unavailable" } });
+    await tenant.withUser(A, (tx) =>
+      tx.update(s.voterDocuments).set({ posterFileId: null, slipFooter: "বদলানো লেখা" }).where(drizzle.eq(s.voterDocuments.id, ready)),
+    );
+    expect((await slips.getSlipJobs(A, [ready]))[ready]).toEqual({ state: "stale" });
+  });
+
+  test("home rows: own lists only, newest first, with voter counts and gender", async () => {
+    const id = await scannedList(A, 7);
+    await lists.updateListDetails(A, id, { ...details, gender: "female" });
+    const { rows, total } = await lists.listHomeRows(A, { page: 1, size: 100 });
+    expect(rows[0]).toMatchObject({ id, voterCount: 7, gender: "female", centerName: details.centerName, perPage: 6, status: "ocr_done" });
+    expect(total).toBe(rows.length);
+    expect((await lists.listHomeRows(B, { page: 1, size: 10 })).rows.map((r) => r.id)).not.toContain(id);
+  });
+
+  test("the home form's slip text becomes the next list's default, other settings kept", async () => {
+    const settings = await import("@/lib/data/settings");
+    await settings.updateSlipDefaults(B, { slipLine1: "এক", slipLine2: "দুই", slipFooter: "তিন", perPage: 4 });
+    const now = await settings.getSettings(B);
+    expect(now).toMatchObject({ slipLine1: "এক", slipLine2: "দুই", slipFooter: "তিন", perPage: 4, retentionDays: 90 });
+    await settings.updateSlipDefaults(B, { slipLine1: "চার", slipLine2: "", slipFooter: "", perPage: 6 });
+    expect(await settings.getSettings(B)).toMatchObject({ slipLine1: "চার", perPage: 6, digits: now.digits });
+  });
+
+  async function partKeys(user: string, documentId: string): Promise<string[]> {
+    const rows = await tenant.withUser(user, (tx) =>
+      tx
+        .select({ key: s.slipParts.r2Key })
+        .from(s.slipParts)
+        .innerJoin(s.slipJobs, drizzle.eq(s.slipJobs.id, s.slipParts.jobId))
+        .where(drizzle.eq(s.slipJobs.documentId, documentId)),
+    );
+    return rows.map((r) => r.key!);
+  }
+});

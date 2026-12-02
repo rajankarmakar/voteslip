@@ -1,0 +1,90 @@
+// Finds every voter box of a list in the browser and checks their order (lib/ocr/pipeline).
+// Only box positions and serials go to the server; the voter's details stay in the PDF.
+// Each run starts from the first page: the server's order check needs one complete scan.
+import { finishScanAction, saveScanPageAction, startScanAction } from "../actions";
+
+export type ScanProgress =
+  | { k: "loading"; what: string; pct?: number }
+  | { k: "page"; pageNo: number; numPages: number };
+
+export type ScanResult = { passed: boolean; found: number; expected: number | null; problem: string | null };
+
+export async function scanList(
+  documentId: string,
+  ocrLang: "ben" | "ben+eng",
+  onProgress: (p: ScanProgress) => void,
+  shouldStop: () => boolean = () => false,
+): Promise<ScanResult | null> {
+  scanning.add(documentId);
+  try {
+    return await scan(documentId, ocrLang, onProgress, shouldStop);
+  } finally {
+    scanning.remove(documentId);
+  }
+}
+
+async function scan(
+  documentId: string,
+  ocrLang: "ben" | "ben+eng",
+  onProgress: (p: ScanProgress) => void,
+  shouldStop: () => boolean,
+): Promise<ScanResult | null> {
+  onProgress({ k: "loading", what: "তালিকা আনা হচ্ছে…" });
+  const start = await startScanAction({ documentId, restart: true });
+  if (!start.ok) throw new Error(start.error);
+  const pdfRes = await fetch(start.pdfUrl);
+  if (!pdfRes.ok) throw new Error("download_failed");
+  const pdfData = await pdfRes.arrayBuffer();
+
+  // Heavy libraries are loaded only here (spec §8). The scan runs in a Web Worker: the page
+  // stays usable while the list is read.
+  const { scanInWorker } = await import("@/lib/ocr/scan-client");
+  const loading = "প্রস্তুত হচ্ছে (প্রথমবার ১১ MB ডাউনলোড)…";
+  onProgress({ k: "loading", what: loading, pct: 0 });
+  const r = await scanInWorker({
+    pdfData,
+    lang: ocrLang,
+    shouldStop,
+    onLoading: (pct) => onProgress({ k: "loading", what: loading, pct }),
+    onProgress: (x) => onProgress({ k: "page", pageNo: x.pageNo, numPages: x.numPages }),
+    onPage: async (page) => {
+      if (page.voters.length === 0) return;
+      const saved = await saveScanPageAction({
+        documentId,
+        pageNo: page.pageNo,
+        voters: page.voters.map((v) => ({ serialNo: v.serialNo, readSerial: v.readSerial, bbox: v.bbox })),
+      });
+      if (!saved.ok) throw new Error(saved.error);
+    },
+  });
+  if (!r || shouldStop()) return null;
+  const fin = await finishScanAction({
+    documentId,
+    pageCount: r.numPages,
+    expectedCount: r.summary.expectedCount,
+    suspiciousPages: r.summary.suspiciousPages,
+  });
+  if (!fin.ok) throw new Error(fin.error);
+  return { passed: fin.passed, found: fin.found, expected: fin.expected, problem: fin.problem };
+}
+
+export const scanError = (e: unknown) =>
+  e instanceof Error && e.message === "rate_limited"
+    ? "অনেকবার সংরক্ষণ হয়েছে। কিছুক্ষণ পরে আবার চালান।"
+    : "তালিকা পড়া যায়নি। আবার চেষ্টা করুন।";
+
+// Lists being read in this tab right now (the form and the table share it), so the table
+// never starts a second reading of the same list.
+const active = new Set<string>();
+const listeners = new Set<() => void>();
+let snapshot: ReadonlySet<string> = new Set();
+const emit = () => {
+  snapshot = new Set(active);
+  for (const l of listeners) l();
+};
+export const scanning = {
+  add: (id: string) => (active.add(id), emit()),
+  remove: (id: string) => (active.delete(id), emit()),
+  subscribe: (l: () => void) => (listeners.add(l), () => void listeners.delete(l)),
+  get: () => snapshot,
+};

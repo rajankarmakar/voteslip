@@ -29,7 +29,7 @@ async function req(path: string, init: RequestInit = {}) {
 
 // ---- #1 every page signed out: redirect to sign-in, or 404. Never 200 with data.
 const PAGES = [
-  "/", "/dashboard", "/documents", "/documents/new", `/documents/${id}/process`, `/documents/${id}/review`,
+  "/", "/?page=2", "/dashboard", "/documents", `/documents/${id}/details`,
   "/candidates", `/candidates?id=${id}`, "/formats", "/designs", "/export", `/export/${id}`, "/settings",
   "/press", "/press/print", "/company", "/no-such-page",
 ];
@@ -40,6 +40,11 @@ for (const p of PAGES) {
   const toSignIn = /^\/sign-in|\/v1\/client\/handshake/.test(new URL(loc || "/", base).pathname);
   const ok = ([302, 303, 307, 308].includes(res.status) && toSignIn) || res.status === 404;
   check(ok, `#1 GET ${p} signed out → ${res.status} ${loc ? "→ " + new URL(loc, base).pathname : ""}`);
+}
+// The slip's QR page is public on purpose; unknown or malformed codes are a plain 404.
+for (const p of ["/p/0000000000000000", "/p/not-a-code", "/p/..%2Fdocuments"]) {
+  const { res } = await req(p);
+  check(res.status === 404, `#1 GET ${p} (public QR page, unknown code) → 404 (${res.status})`);
 }
 if (prod) {
   const { res } = await req("/dev/ocr");

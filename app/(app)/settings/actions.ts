@@ -12,7 +12,7 @@ import { DELETE_ALL_CONFIRM, settingsSchema } from "@/lib/validation/settings";
 
 export type SaveSettingsState = { ok: boolean; message: string } | null;
 
-const FIELDS = ["digits", "ocrLang", "retentionDays"] as const;
+const FIELDS = ["digits", "ocrLang", "retentionDays", "slipLine1", "slipLine2", "slipFooter", "perPage"] as const;
 
 export async function saveSettings(_prev: SaveSettingsState, formData: FormData): Promise<SaveSettingsState> {
   const userId = await requireUser();
@@ -50,5 +50,5 @@ export async function deleteAllDataAction(_prev: DeleteAllState, formData: FormD
     return { message: "সব মোছা যায়নি। আবার চেষ্টা করুন।" };
   }
   revalidatePath("/", "layout");
-  redirect("/documents");
+  redirect("/");
 }

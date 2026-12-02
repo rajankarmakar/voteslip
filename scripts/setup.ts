@@ -54,9 +54,11 @@ for (const bucket of ["voteslip", "voteslip-test"]) {
     const name = (e as Error).name;
     if (name !== "BucketAlreadyOwnedByYou" && name !== "BucketAlreadyExists") throw e;
   }
-  // Same CORS rule the launcher applies in production (lib/storage-config.ts), for the dev origin.
-  await s3.send(new PutBucketCorsCommand({ Bucket: bucket, CORSConfiguration: { CORSRules: corsRules("http://localhost:3000") } }));
-  console.log(`• bucket ${bucket} ready`);
+  // Same CORS rule the launcher applies in production (lib/storage-config.ts), for the dev
+  // origin: APP_ORIGIN from .env.local (bun loads it), so a dev server on another port works.
+  const origin = process.env.APP_ORIGIN ?? "http://localhost:3000";
+  await s3.send(new PutBucketCorsCommand({ Bucket: bucket, CORSConfiguration: { CORSRules: corsRules(origin) } }));
+  console.log(`• bucket ${bucket} ready (CORS for ${origin})`);
 }
 
 const envPath = join(root, ".env.local");

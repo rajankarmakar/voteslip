@@ -1,44 +1,15 @@
-// Parse the OCR text of one voter box into fields (spec §10 steps 8-9).
+// Read the serial number of one voter box from its OCR text (spec §10 step 9).
 //
-// A box reads (Bangla digits, labels may be misread by one character). Invented example:
+// The voter's details are NEVER taken from OCR: the slip shows the government's own box, copied
+// unchanged (lib/pdf/box-copy). OCR is used for exactly two checks: each box's printed serial
+// (does the box order match the list order?) and the cover page's total. A box reads like this
+// (invented example); only the leading "০০৭." matters here:
 //   ০০৭. নাম: রহিম উদ্দিন
 //   ভোটার নং: ১২৩৪৫৬৭৮৯০১২
-//   পিতা: করিম উদ্দিন
-//   মাতা: সালমা খাতুন
-//   পেশা: কৃষক,জন্ম তারিখ:০৫/১১/১৯৮০
-//   ঠিকানা: পূর্বপাড়া, নতুনগ্রাম, সদর,
-//   জেলা শহর                                   <- address may wrap
-// The parser is pure and runs in the browser; the server re-validates everything.
+//   …
+// The rest of the recognised text is dropped in the browser: never sent, never stored.
 
-import { cleanText, toAsciiDigits } from "@/lib/text";
-
-export type ParsedVoter = {
-  serialNo: number | null;
-  name: string | null;
-  voterNo: string | null; // ASCII digits
-  father: string | null;
-  mother: string | null;
-  profession: string | null;
-  dob: string | null; // ISO yyyy-mm-dd
-  address: string | null;
-  issues: string[]; // why this needs review; empty = looks fine
-};
-
-export type ParseOptions = {
-  voterNoLengths?: number[]; // the sample uses 13; allow 10-17 by default (spec §10)
-};
-
-type Label = "name" | "voterNo" | "father" | "mother" | "profession" | "dob" | "address";
-
-const LABELS: Record<Label, string[]> = {
-  name: ["নাম"],
-  voterNo: ["ভোটার নং", "ভোটার নম্বর"],
-  father: ["পিতা", "স্বামী"],
-  mother: ["মাতা"],
-  profession: ["পেশা"],
-  dob: ["জন্ম তারিখ"],
-  address: ["ঠিকানা"],
-};
+import { toAsciiDigits } from "@/lib/text";
 
 /** Levenshtein distance on code points (Bangla vowel signs are separate code points). */
 function editDistance(a: string, b: string): number {
@@ -78,112 +49,24 @@ function findLabel(line: string, label: string): { start: number; valueStart: nu
   return null;
 }
 
-const clean = (s: string | undefined | null) => {
-  const v = cleanText((s ?? "").replace(/^[\s:ঃ;,.।-]+|[\s,;।-]+$/g, ""));
-  return v.length ? v : null;
-};
-
-function parseDate(raw: string | null): string | null {
-  if (!raw) return null;
-  const m = toAsciiDigits(raw).match(/(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{4})/);
-  if (!m) return null;
-  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  if (y < 1900 || y > new Date().getUTCFullYear() || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
-  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-}
-
-export function parseVoterBox(text: string, opts: ParseOptions = {}): ParsedVoter {
-  const voterNoLengths = opts.voterNoLengths ?? [10, 11, 12, 13, 14, 15, 16, 17];
+/**
+ * The serial printed at the start of a box ("০০৭." before "নাম:"), or null if unreadable.
+ * Reads the digits before the first "নাম" label (edit distance 0 for this short label).
+ */
+export function parseSerial(text: string): number | null {
   const lines = text
     .normalize("NFC")
     .split(/\r?\n/)
     .map((l) => l.replace(/[|]/g, " ").replace(/\s+/g, " ").trim())
     .filter(Boolean);
-
-  // Locate each label: which line, where its value starts.
-  type Hit = { label: Label; line: number; start: number; valueStart: number };
-  const hits: Hit[] = [];
-  lines.forEach((line, li) => {
-    for (const label of Object.keys(LABELS) as Label[]) {
-      if (hits.some((h) => h.label === label)) continue;
-      for (const variant of LABELS[label]) {
-        const f = findLabel(line, variant);
-        if (f) {
-          hits.push({ label, line: li, ...f });
-          break;
-        }
-      }
-    }
-  });
-  hits.sort((a, b) => a.line - b.line || a.start - b.start);
-
-  // Value of a label = text after it up to the next label on the same line (or end of line).
-  // The address (last label) also takes the following lines that hold no label (wrap).
-  const value = (label: Label): string | null => {
-    const i = hits.findIndex((h) => h.label === label);
-    if (i < 0) return null;
-    const h = hits[i];
-    const next = hits[i + 1];
-    const line = lines[h.line];
-    let v = next && next.line === h.line ? line.slice(h.valueStart, next.start) : line.slice(h.valueStart);
-    if (label === "address") {
-      for (let k = h.line + 1; k < lines.length && !hits.some((x) => x.line === k); k++) v += " " + lines[k];
-    }
-    return clean(v);
-  };
-
-  // Serial: digits before "নাম" on the first line, e.g. "০০১."
-  const first = hits.find((h) => h.label === "name");
-  const serialSource = first ? lines[first.line].slice(0, first.start) : (lines[0] ?? "");
-  const serialMatch = toAsciiDigits(serialSource).match(/(\d{1,6})/);
-  const serialNo = serialMatch ? Number(serialMatch[1]) : null;
-
-  const voterNoRaw = value("voterNo");
-  const voterNoDigits = voterNoRaw ? toAsciiDigits(voterNoRaw).replace(/\D/g, "") : "";
-  const voterNo = voterNoDigits.length ? voterNoDigits : null;
-
-  const dobRaw = value("dob");
-  const dob = parseDate(dobRaw);
-
-  const result: ParsedVoter = {
-    serialNo,
-    name: value("name"),
-    voterNo,
-    father: value("father"),
-    mother: value("mother"),
-    profession: value("profession"),
-    dob,
-    address: value("address"),
-    issues: [],
-  };
-
-  // ---- flags (spec §10 step 9)
-  // A Latin digit inside a Bangla number is an OCR slip (e.g. "2৮" for "০৮") that would
-  // otherwise pass validation as a different, valid value.
-  const mixed = (raw: string | null) => !!raw && /[০-৯]/.test(raw) && /[0-9]/.test(raw);
-  const missing = (Object.keys(LABELS) as Label[]).filter((l) => !hits.some((h) => h.label === l));
-  if (missing.length) result.issues.push(`missing:${missing.join(",")}`);
-  if (serialNo == null || serialNo < 1) result.issues.push("serial");
-  if (!result.name) result.issues.push("name");
-  if (!voterNo || !voterNoLengths.includes(voterNo.length)) result.issues.push("voter_no");
-  if (dobRaw && !dob) result.issues.push("dob");
-  if (mixed(voterNoRaw)) result.issues.push("voter_no_mixed_digits");
-  if (mixed(dobRaw)) result.issues.push("dob_mixed_digits");
-  return result;
-}
-
-/** Flag serials that don't follow on from the previous box (spec §10 step 9). */
-export function checkSequence(voters: { serialNo: number | null; issues: string[] }[], startAfter = 0) {
-  let prev = startAfter;
-  for (const v of voters) {
-    if (v.serialNo == null) {
-      prev += 1;
-      continue;
-    }
-    if (v.serialNo !== prev + 1) v.issues.push("sequence");
-    prev = v.serialNo;
+  for (const line of lines) {
+    const hit = findLabel(line, "নাম");
+    if (!hit) continue;
+    const m = toAsciiDigits(line.slice(0, hit.start)).match(/(\d{1,6})/);
+    const n = m ? Number(m[1]) : null;
+    return n != null && n >= 1 ? n : null;
   }
+  return null;
 }
 
 /** Expected total from the cover page text, e.g. "মোট পুরুষ ভোটার সংখ্যা ৬৬". */

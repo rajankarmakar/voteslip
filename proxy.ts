@@ -6,7 +6,8 @@ import { storageConfig, storageOrigin } from "@/lib/storage-config";
 // Convenience redirect only. Real authorization is requireUser() in every
 // server entry point (spec §7: the proxy is never the only check).
 // API routes are not redirected: each handler checks auth itself and answers 401 JSON.
-const isPublic = createRouteMatcher(["/sign-in(.*)", "/api(.*)"]);
+// /p/<code> is the slip's QR page: public on purpose (shows only that list's poster).
+const isPublic = createRouteMatcher(["/sign-in(.*)", "/api(.*)", "/p/(.*)"]);
 // Development-only OCR harness (no data access; the page itself 404s in production).
 const isDevTool = createRouteMatcher(["/dev(.*)"]);
 

@@ -1,4 +1,4 @@
-// Browser-side image re-encode (spec §7): every photo/symbol is decoded and drawn
+// Browser-side image re-encode (spec §7): every poster is decoded and drawn
 // onto a fresh canvas, then exported as JPEG. This drops EXIF/GPS and any bytes a
 // polyglot file hides after the image data. The server still checks magic bytes.
 import { MAX_IMAGE_BYTES, sniff } from "@/lib/files";
@@ -6,7 +6,8 @@ import { MAX_IMAGE_BYTES, sniff } from "@/lib/files";
 /** Inputs larger than this are refused before decoding (phone photos are ~3–12 MB). */
 export const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
 
-export const IMAGE_MAX_SIDE = { photo: 800, symbol: 600, logo: 600 } as const;
+/** Longest side of a re-encoded poster: sharp on a phone screen, well under MAX_IMAGE_BYTES. */
+export const POSTER_MAX_SIDE = 1600;
 
 export type ReencodeError = "unsupported" | "too_large" | "decode_failed";
 
@@ -46,7 +47,7 @@ export async function reencodeImage(
   canvas.height = h;
   const ctx = canvas.getContext("2d");
   if (!ctx) return { ok: false, error: "decode_failed" };
-  ctx.fillStyle = "#fff"; // JPEG has no alpha: transparent symbols print on white
+  ctx.fillStyle = "#fff"; // JPEG has no alpha: transparent areas become white
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(bitmap, 0, 0, w, h);
   bitmap.close();

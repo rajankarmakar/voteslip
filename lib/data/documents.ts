@@ -4,7 +4,7 @@ import { clampPage, DEFAULT_PAGE_SIZE, offsetOf } from "@/lib/pagination";
 import { audit } from "@/lib/audit";
 import { voterDocuments, voters } from "@/lib/db/schema";
 import { withUser } from "@/lib/db/tenant";
-import { deleteObjects } from "@/lib/r2";
+import { deletePrefix } from "@/lib/r2";
 import type { DocumentFilters } from "@/lib/validation/documents";
 
 
@@ -79,7 +79,9 @@ export async function listWards(userId: string): Promise<number[]> {
 }
 
 /**
- * Delete lists: the stored PDFs first, then the rows (voters cascade), one audit entry each.
+ * Delete lists: their slip PDFs first, then the rows (voters, jobs cascade), one audit entry each.
+ * The voter-list PDF and poster stay in the gallery (migration 0016) for other lists; cleanup
+ * removes them once nothing uses them.
  * Ids that are unknown or belong to another user are skipped silently (no probing);
  * the return value is how many of the caller's own lists were deleted.
  */
@@ -88,13 +90,14 @@ export async function deleteDocuments(userId: string, documentIds: string[], ip?
   if (ids.length === 0) return 0;
   const docs = await withUser(userId, (tx) =>
     tx
-      .select({ id: voterDocuments.id, key: voterDocuments.r2Key })
+      .select({ id: voterDocuments.id })
       .from(voterDocuments)
       .where(and(inArray(voterDocuments.id, ids), eq(voterDocuments.ownerId, userId))),
   );
   if (docs.length === 0) return 0;
 
-  await deleteObjects(docs.map((d) => d.key)); // idempotent: missing objects are fine
+  // The slip PDFs; idempotent: missing objects are fine.
+  await Promise.all(docs.map((d) => deletePrefix(`u/${userId}/slips/${d.id}/`)));
   return withUser(userId, async (tx) => {
     const deleted = await tx
       .delete(voterDocuments)

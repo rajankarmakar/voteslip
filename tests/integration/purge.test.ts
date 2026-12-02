@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHmac, randomBytes } from "node:crypto";
 import postgres from "postgres";
+import { uploadFile, uploadedList } from "../helpers/lists";
 
 const ready = !!(process.env.TEST_DATABASE_URL && process.env.TEST_DATABASE_URL_MIGRATE && process.env.R2_BUCKET && process.env.R2_ENDPOINT);
 
@@ -14,23 +15,37 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
   let tenant: typeof import("@/lib/db/tenant");
   let s: typeof import("@/lib/db/schema");
   let owner: postgres.Sql;
-  const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF\n");
-  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(40).fill(0), 0xff, 0xd9]);
+  // Distinct bytes per file: the gallery stores equal bytes once.
+  let n = 0;
+  const pdf = () => new TextEncoder().encode(`%PDF-1.4\n%${Date.now()}-${n++}\n%%EOF\n`);
+  const jpeg = () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(40).fill(n++ % 250), 0xff, 0xd9]);
+  const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
 
-  async function doc(user: string, opts: { complete?: boolean; ageDays?: number; ageMinutes?: number } = {}) {
-    const init = await up.createPdfUpload(user, { contentType: "application/pdf", size: pdf.length, gender: "male" });
-    await fetch(init.uploadUrl, { method: "PUT", body: new Blob([pdf]), headers: init.headers });
-    if (opts.complete !== false) await up.completePdfUpload(user, init.documentId);
-    const ageMs = (opts.ageDays ?? 0) * 86_400_000 + (opts.ageMinutes ?? 0) * 60_000;
+  /** A list `ageDays` old, on its own PDF last used then too. */
+  async function doc(user: string, ageDays = 0) {
+    const { documentId, fileId } = await uploadedList(user, pdf());
+    await age(user, documentId, fileId, ageDays);
+    return { id: documentId, fileId, key: await keyOf(fileId) };
+  }
+
+  async function age(user: string, documentId: string | null, fileId: string | null, ageDays: number) {
     const { eq } = await import("drizzle-orm");
-    const [row] = await tenant.withUser(user, (tx) =>
-      tx
-        .update(s.voterDocuments)
-        .set({ createdAt: new Date(Date.now() - ageMs) })
-        .where(eq(s.voterDocuments.id, init.documentId))
-        .returning({ id: s.voterDocuments.id, key: s.voterDocuments.r2Key }),
-    );
-    return row;
+    await tenant.withUser(user, async (tx) => {
+      if (documentId) await tx.update(s.voterDocuments).set({ createdAt: daysAgo(ageDays) }).where(eq(s.voterDocuments.id, documentId));
+      if (fileId) await tx.update(s.files).set({ lastUsedAt: daysAgo(ageDays) }).where(eq(s.files.id, fileId));
+    });
+  }
+
+  const keyOf = async (fileId: string) => (await owner`select r2_key from files where id = ${fileId}`)[0].r2_key as string;
+
+  /** A file uploaded but never completed, `ageMinutes` old. */
+  async function pendingFile(user: string, ageMinutes: number) {
+    const bytes = pdf();
+    const init = await up.createFileUpload(user, { kind: "pdf", contentType: "application/pdf", size: bytes.length });
+    if (init.reused) throw new Error("unexpected reuse");
+    await fetch(init.uploadUrl, { method: "PUT", body: new Blob([bytes as BlobPart]), headers: init.headers });
+    await owner`update files set created_at = now() - make_interval(mins => ${ageMinutes}) where id = ${init.fileId}`;
+    return { fileId: init.fileId, key: await keyOf(init.fileId) };
   }
 
   const counts = (user: string) =>
@@ -38,7 +53,7 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
       documents: (await tx.select().from(s.voterDocuments)).length,
       voters: (await tx.select().from(s.voters)).length,
       settings: (await tx.select().from(s.userSettings)).length,
-      images: (await tx.select().from(s.imageUploads)).length,
+      files: (await tx.select().from(s.files)).length,
     }));
 
   const objectsUnder = async (prefix: string) => {
@@ -60,11 +75,10 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
     const d = await doc(user);
     await ocr.startProcessing(user, d.id, false);
     const voters = [1, 2].map((serialNo) => ({
-      serialNo, name: "নাম", voterNo: "123456789012", father: null, mother: null, profession: null, dob: null,
-      address: null, bbox: { x: 0.1, y: 0.1, w: 0.3, h: 0.1 }, ocrConfidence: 90, needsReview: false, issues: [],
+      serialNo, readSerial: serialNo, bbox: { x: 0.1, y: 0.1, w: 0.3, h: 0.1 },
     }));
     await ocr.saveOcrPage(user, v.saveOcrPageSchema.parse({ documentId: d.id, pageNo: 1, voters }));
-    await ocr.finishProcessing(user, { documentId: d.id, pageCount: 1, expectedCount: 2 });
+    await ocr.finishProcessing(user, { documentId: d.id, pageCount: 1, expectedCount: 2, suspiciousPages: [] });
     await tenant.withUser(user, (tx) => settings.upsertSettings(tx, user, DEFAULT_SETTINGS));
   }
 
@@ -87,13 +101,13 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
       await reset();
       await populate(A);
       await populate(B);
-      const full = { documents: 1, voters: 2, settings: 1, images: 0 };
+      const full = { documents: 1, voters: 2, settings: 1, files: 1 };
       expect(await counts(A)).toEqual(full);
       expect(await objectsUnder(`u/${A}/`)).toBe(1); // the pdf
 
       const acc = await import("@/lib/data/account");
       await acc.deleteAllUserData(A);
-      expect(await counts(A)).toEqual({ documents: 0, voters: 0, settings: 0, images: 0 });
+      expect(await counts(A)).toEqual({ documents: 0, voters: 0, settings: 0, files: 0 });
       expect(await objectsUnder(`u/${A}/`)).toBe(0);
       expect(await counts(B)).toEqual(full);
       expect(await objectsUnder(`u/${B}/`)).toBe(1);
@@ -141,7 +155,7 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
     test("signed user.deleted removes that user's rows and objects (#16)", async () => {
       const res = await send({ type: "user.deleted", data: { id: A, deleted: true, object: "user" }, object: "event" });
       expect(res.status).toBe(200);
-      expect(await counts(A)).toMatchObject({ documents: 0, voters: 0, settings: 0 });
+      expect(await counts(A)).toMatchObject({ documents: 0, voters: 0, settings: 0, files: 0 });
       expect(await objectsUnder(`u/${A}/`)).toBe(0);
     });
 
@@ -157,35 +171,46 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
       const { DEFAULT_SETTINGS } = await import("@/lib/validation/settings");
       await tenant.withUser(A, (tx) => settings.upsertSettings(tx, A, { ...DEFAULT_SETTINGS, retentionDays: 30 }));
 
-      const aOld = await doc(A, { ageDays: 31 }); // past A's 30 days → purge
-      const aKeep = await doc(A, { ageDays: 29 });
-      const aPendingOld = await doc(A, { complete: false, ageMinutes: 90 }); // abandoned upload → purge
-      const aPendingNew = await doc(A, { complete: false, ageMinutes: 10 });
-      const bOld = await doc(B, { ageDays: 91 }); // B has no settings: default 90 → purge
-      const bKeep = await doc(B, { ageDays: 89 });
+      const aOld = await doc(A, 31); // past A's 30 days → list and (then unused) PDF purged
+      const aKeep = await doc(A, 29);
+      // An old PDF still used by a kept list stays.
+      const aShared = await doc(A, 29);
+      await age(A, null, aShared.fileId, 31);
+      // Gallery files no list uses: kept while used within the retention period.
+      const aUnusedOld = await uploadFile(A, pdf());
+      await age(A, null, aUnusedOld, 31);
+      const aUnusedNew = await uploadFile(A, pdf());
+      await age(A, null, aUnusedNew, 10);
+      const aPendingOld = await pendingFile(A, 90); // abandoned upload → purge
+      const aPendingNew = await pendingFile(A, 10);
+      const bOld = await doc(B, 91); // B has no settings: default 90 → purge
+      const bKeep = await doc(B, 89);
 
-      // A stale image upload (stored, never completed), inserted 2 hours old by the owner role.
-      const imgKey = r2.newObjectKey(B, "poster");
-      const put = await r2.presignPut(imgKey, "image/jpeg", jpeg.length);
-      await fetch(put.url, { method: "PUT", body: new Blob([jpeg]), headers: put.headers });
-      const [imgRow] = await owner`
-        insert into image_uploads (owner_id, kind, content_type, size_bytes, r2_key, created_at)
-        values (${B}, 'poster', 'image/jpeg', ${jpeg.length}, ${imgKey}, now() - interval '2 hours')
-        returning r2_key`;
+      // Posters: the due list's image goes once nothing uses it, the kept list's stays.
+      const aOldPoster = await uploadFile(A, jpeg(), "image");
+      const aKeepPoster = await uploadFile(A, jpeg(), "image");
+      await up.setListPoster(A, aOld.id, aOldPoster);
+      await up.setListPoster(A, aKeep.id, aKeepPoster);
+      await age(A, null, aOldPoster, 31);
+      await age(A, null, aKeepPoster, 31);
+      const posterKeys = { old: await keyOf(aOldPoster), keep: await keyOf(aKeepPoster) };
 
       const { purgeExpired } = await import("@/lib/purge");
-      // Global job: stale pending rows left by earlier test runs may be purged too.
+      // Global job: stale rows left by earlier test runs may be purged too.
       const first = await purgeExpired();
-      expect(first.documents).toBeGreaterThanOrEqual(3);
-      expect(first.images).toBeGreaterThanOrEqual(1);
+      expect(first.documents).toBeGreaterThanOrEqual(2);
+      expect(first.files).toBeGreaterThanOrEqual(5);
 
       const ids = async (u: string) => (await tenant.withUser(u, (tx) => tx.select({ id: s.voterDocuments.id }).from(s.voterDocuments))).map((r) => r.id).sort();
-      expect(await ids(A)).toEqual([aKeep.id, aPendingNew.id].sort());
+      expect(await ids(A)).toEqual([aKeep.id, aShared.id].sort());
       expect(await ids(B)).toEqual([bKeep.id]);
-      for (const k of [aOld.key, aPendingOld.key, bOld.key, imgRow.r2_key]) expect(await r2.headObject(k)).toBeNull();
-      for (const k of [aKeep.key, bKeep.key]) expect(await r2.headObject(k)).not.toBeNull();
+      const fileIds = async (u: string) => (await tenant.withUser(u, (tx) => tx.select({ id: s.files.id }).from(s.files))).map((r) => r.id).sort();
+      expect(await fileIds(A)).toEqual([aKeep.fileId, aShared.fileId, aUnusedNew, aPendingNew.fileId, aKeepPoster].sort());
+      expect(await fileIds(B)).toEqual([bKeep.fileId]);
+      for (const k of [aOld.key, posterKeys.old, aPendingOld.key, bOld.key]) expect(await r2.headObject(k)).toBeNull();
+      for (const k of [aKeep.key, aShared.key, posterKeys.keep, aPendingNew.key, bKeep.key]) expect(await r2.headObject(k)).not.toBeNull();
 
-      expect(await purgeExpired()).toEqual({ documents: 0, images: 0 }); // nothing left due
+      expect(await purgeExpired()).toEqual({ documents: 0, files: 0 }); // nothing left due
     });
 
     test("app_user can call the purge entry points but not the helper, and sees nothing not due", async () => {
@@ -200,6 +225,7 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
       };
       try {
         expect(await error(() => app`select purge_is_due(d) from voter_documents d`)).toMatch(/permission denied/);
+        expect(await error(() => app`select file_is_due(f) from files f`)).toMatch(/permission denied/);
         // Fresh, not-due rows exist (B's 89-day list) but purge_due never returns them.
         expect((await app`select * from purge_due(1000)`).length).toBe(0);
         expect(await error(() => app`select * from voter_documents`)).toBeNull(); // RLS: 0 rows, no error
@@ -224,7 +250,7 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
         expect((await get(`Bearer ${"s".repeat(31)}`)).status).toBe(401);
         const ok = await get(`Bearer ${"s".repeat(32)}`);
         expect(ok.status).toBe(200);
-        expect(await ok.json()).toEqual({ documents: 0, images: 0 });
+        expect(await ok.json()).toEqual({ documents: 0, files: 0 });
         delete process.env.CRON_SECRET;
         expect((await get("Bearer ")).status).toBe(401); // unset secret never matches
       } finally {

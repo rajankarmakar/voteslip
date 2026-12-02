@@ -57,6 +57,60 @@ export function appOrigin(env: Env): string | undefined {
   return undefined;
 }
 
+/** Memory one slip worker may use (measured peak ~330 MB in the 1M run, docs/SCALE.md). */
+export const WORKER_BYTES = 400 * 1024 * 1024;
+/** Memory kept for Next.js and the launcher itself. */
+export const APP_RESERVE_BYTES = 512 * 1024 * 1024;
+const MAX_WORKERS = 8;
+
+export type Machine = { cpus: number; memBytes: number };
+
+/**
+ * How many slip workers (scripts/worker.ts) to run: SLIP_WORKERS when set (0 turns them off),
+ * else the smallest of: one per CPU leaving one for Next.js; what fits in memory after Next.js's
+ * share; 8. Never fewer than 1 (a small box still makes slips, slowly).
+ */
+export function workerCount(env: Env, m: Machine): number {
+  const set = env.SLIP_WORKERS?.trim();
+  if (set) {
+    const n = Number(set);
+    if (Number.isInteger(n) && n >= 0 && n <= 64) return n;
+  }
+  const byCpu = Math.floor(m.cpus) - 1;
+  const byMem = Math.floor((m.memBytes - APP_RESERVE_BYTES) / WORKER_BYTES);
+  return Math.max(1, Math.min(MAX_WORKERS, byCpu, byMem));
+}
+
+/** cgroup v2 `cpu.max` ("quota period" or "max period") → CPUs, or null when unlimited. */
+export function cpuQuota(cpuMax: string | null): number | null {
+  const [quota, period] = (cpuMax ?? "").trim().split(/\s+/);
+  const q = Number(quota);
+  const p = Number(period);
+  return quota !== "max" && q > 0 && p > 0 ? q / p : null;
+}
+
+/** cgroup `memory.max` (v2) or `memory.limit_in_bytes` (v1) → bytes, or null when unlimited. */
+export function memLimit(raw: string | null): number | null {
+  const v = (raw ?? "").trim();
+  if (!v || v === "max") return null;
+  const n = Number(v);
+  // v1 reports "unlimited" as a huge number near 2^63
+  return Number.isFinite(n) && n > 0 && n < 2 ** 60 ? n : null;
+}
+
+/**
+ * The CPUs and memory this process may really use. In a container (Railway) the OS reports the
+ * HOST's cores and memory; the container's own limits are in its cgroup files.
+ */
+export function machine(read: (path: string) => string | null, hostCpus: number, hostMem: number): Machine {
+  const quota = cpuQuota(read("/sys/fs/cgroup/cpu.max"));
+  const mem = memLimit(read("/sys/fs/cgroup/memory.max")) ?? memLimit(read("/sys/fs/cgroup/memory/memory.limit_in_bytes"));
+  return {
+    cpus: quota ? Math.min(hostCpus, Math.max(1, Math.floor(quota))) : hostCpus,
+    memBytes: mem ? Math.min(hostMem, mem) : hostMem,
+  };
+}
+
 export const randomSecret = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
 
 /**

@@ -1,18 +1,20 @@
 import "server-only";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
 import { audit } from "@/lib/audit";
-import { voterDocuments, voters } from "@/lib/db/schema";
+import { files, voterDocuments, voters } from "@/lib/db/schema";
 import { withUser, type Tx } from "@/lib/db/tenant";
-import { presignGet } from "@/lib/r2";
-import type { SaveOcrPage } from "@/lib/validation/ocr";
+import { deleteObjects, presignGet } from "@/lib/r2";
+import { dropSlipJobOf } from "@/lib/data/slips";
+import { describeProblems, verifyList } from "@/lib/ocr/verify";
+import type { FinishOcr, SaveOcrPage } from "@/lib/validation/ocr";
 
-const PROCESSABLE = ["uploaded", "processing", "ocr_done", "reviewed"] as const;
+const PROCESSABLE = ["uploaded", "processing", "ocr_done", "reviewed", "failed"] as const;
 
 async function ownedDoc(tx: Tx, userId: string, documentId: string) {
   const [doc] = await tx
     .select({
       id: voterDocuments.id,
-      key: voterDocuments.r2Key,
+      key: files.r2Key,
       status: voterDocuments.status,
       fileName: voterDocuments.fileName,
       areaName: voterDocuments.areaName,
@@ -20,8 +22,10 @@ async function ownedDoc(tx: Tx, userId: string, documentId: string) {
       gender: voterDocuments.gender,
       pageCount: voterDocuments.pageCount,
       expectedCount: voterDocuments.expectedCount,
+      problem: voterDocuments.problem,
     })
     .from(voterDocuments)
+    .innerJoin(files, and(eq(files.id, voterDocuments.fileId), eq(files.ownerId, userId)))
     .where(and(eq(voterDocuments.id, documentId), eq(voterDocuments.ownerId, userId)))
     .limit(1);
   return doc;
@@ -48,6 +52,7 @@ export async function getProcessContext(userId: string, documentId: string) {
         gender: doc.gender,
         pageCount: doc.pageCount,
         expectedCount: doc.expectedCount,
+        problem: doc.problem,
       },
       savedPages: pages.map((p) => p.pageNo),
       savedVoters: pages.reduce((s, p) => s + p.n, 0),
@@ -61,16 +66,19 @@ export async function startProcessing(userId: string, documentId: string, restar
   const doc = await withUser(userId, async (tx) => {
     const d = await ownedDoc(tx, userId, documentId);
     if (!d || !(PROCESSABLE as readonly string[]).includes(d.status)) return null;
+    // The boxes are about to change: the list's slip PDFs go with the old ones.
+    const slipKeys = await dropSlipJobOf(tx, userId, d.id);
     if (restart) await tx.delete(voters).where(and(eq(voters.documentId, d.id), eq(voters.ownerId, userId)));
-    await tx.update(voterDocuments).set({ status: "processing" }).where(eq(voterDocuments.id, d.id));
+    await tx.update(voterDocuments).set({ status: "processing", problem: null }).where(eq(voterDocuments.id, d.id));
     await audit(tx, userId, restart ? "ocr.restart" : "ocr.start", "voter_documents", d.id, ip);
-    return d;
+    return { ...d, slipKeys };
   });
   if (!doc) return null;
+  if (doc.slipKeys.length) await deleteObjects(doc.slipKeys);
   return { pdfUrl: await presignGet(doc.key, 300) };
 }
 
-/** Replace one page's voters (idempotent per page). Input must already be Zod-validated. */
+/** Replace one page's boxes (idempotent per page). Input must already be Zod-validated. */
 export async function saveOcrPage(userId: string, input: SaveOcrPage): Promise<boolean> {
   return withUser(userId, async (tx) => {
     const doc = await ownedDoc(tx, userId, input.documentId);
@@ -98,19 +106,8 @@ export async function saveOcrPage(userId: string, input: SaveOcrPage): Promise<b
           documentId: doc.id,
           pageNo: input.pageNo,
           serialNo: v.serialNo,
-          name: v.name,
-          voterNo: v.voterNo,
-          father: v.father,
-          mother: v.mother,
-          profession: v.profession,
-          dob: v.dob,
-          address: v.address,
+          readSerial: v.readSerial,
           bbox: v.bbox,
-          ocrConfidence: v.ocrConfidence,
-          // a field the server had to drop (e.g. invalid voter no) always needs review
-          needsReview: v.needsReview || v.voterNo == null || v.name == null,
-          reviewReasons: [...new Set([...v.issues, ...(v.voterNo == null ? ["voter_no"] : []), ...(v.name == null ? ["name"] : [])])],
-          reviewed: false,
         })),
       );
     }
@@ -118,27 +115,27 @@ export async function saveOcrPage(userId: string, input: SaveOcrPage): Promise<b
   });
 }
 
-export async function finishProcessing(
-  userId: string,
-  input: { documentId: string; pageCount: number; expectedCount: number | null },
-  ip?: string | null,
-) {
+/**
+ * End of a scan: the server checks the stored boxes itself (lib/ocr/verify): order, count
+ * against the cover total, page layout. A list that passes is 'ocr_done' (ready to print);
+ * one that does not is 'failed' with the reason, and is never printed.
+ */
+export async function finishProcessing(userId: string, input: FinishOcr, ip?: string | null) {
   return withUser(userId, async (tx) => {
     const doc = await ownedDoc(tx, userId, input.documentId);
     if (!doc || doc.status !== "processing") return null;
+    const rows = await tx
+      .select({ serialNo: voters.serialNo, readSerial: voters.readSerial, pageNo: voters.pageNo })
+      .from(voters)
+      .where(and(eq(voters.documentId, doc.id), eq(voters.ownerId, userId)))
+      .orderBy(voters.serialNo);
+    const verdict = verifyList(rows, { expectedCount: input.expectedCount, suspiciousPages: input.suspiciousPages });
+    const problem = verdict.ok ? null : describeProblems(verdict.problems);
     await tx
       .update(voterDocuments)
-      .set({ status: "ocr_done", pageCount: input.pageCount, expectedCount: input.expectedCount })
+      .set({ status: verdict.ok ? "ocr_done" : "failed", problem, pageCount: input.pageCount, expectedCount: input.expectedCount })
       .where(eq(voterDocuments.id, doc.id));
-    const [counts] = await tx
-      .select({
-        found: sql<number>`count(*)::int`,
-        flagged: sql<number>`count(*) filter (where ${voters.needsReview})::int`,
-        serials: sql<number[]>`coalesce(array_agg(${voters.serialNo} order by ${voters.serialNo}), '{}')`,
-      })
-      .from(voters)
-      .where(and(eq(voters.documentId, doc.id), eq(voters.ownerId, userId)));
-    await audit(tx, userId, "ocr.finish", "voter_documents", doc.id, ip);
-    return counts;
+    await audit(tx, userId, verdict.ok ? "scan.ok" : "scan.failed", "voter_documents", doc.id, ip);
+    return { passed: verdict.ok, found: rows.length, expected: input.expectedCount, misreads: verdict.misreads, problem };
   });
 }

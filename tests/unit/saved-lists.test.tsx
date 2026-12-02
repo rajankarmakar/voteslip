@@ -1,0 +1,125 @@
+// Home table render (PR 8): each list's PDF state and action; typed text stays text (§15 #8).
+import { beforeAll, expect, mock, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { HomeRow } from "@/lib/data/lists";
+import type { SlipJobView } from "@/lib/data/slips";
+
+mock.module("next/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ replace: () => {}, refresh: () => {}, push: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+// Server actions are never called while rendering; keep their server-only imports out.
+const never = async () => {
+  throw new Error("not called while rendering");
+};
+mock.module("@/app/(app)/actions", () =>
+  Object.fromEntries(
+    [
+      "startScanAction", "saveScanPageAction", "finishScanAction", "listDetailsAction", "saveListAction",
+      "saveDefaultsAction", "setPosterAction", "createListAction", "galleryAction", "deleteFileAction", "deleteListAction", "requestSlipsAction", "slipJobsAction",
+      "slipDownloadsAction",
+    ].map((k) => [k, never]),
+  ),
+);
+
+let SavedLists: typeof import("@/app/(app)/home/SavedLists").SavedLists;
+let SlipPreview: typeof import("@/app/(app)/home/SlipPreview").SlipPreview;
+let NewSlip: typeof import("@/app/(app)/home/NewSlip").NewSlip;
+beforeAll(async () => {
+  ({ NewSlip } = await import("@/app/(app)/home/NewSlip"));
+  ({ SavedLists } = await import("@/app/(app)/home/SavedLists"));
+  ({ SlipPreview } = await import("@/app/(app)/home/SlipPreview"));
+});
+
+const id = (i: number) => `00000000-0000-4000-8000-00000000000${i}`;
+const row = (i: number, patch: Partial<HomeRow> = {}): HomeRow => ({
+  id: id(i),
+  fileName: `list${i}.pdf`,
+  centerName: "কেন্দ্র",
+  areaName: `এলাকা ${i}`,
+  wardNo: 9,
+  gender: "female",
+  perPage: 6,
+  status: "ocr_done",
+  problem: null,
+  voterCount: 287,
+  ...patch,
+});
+
+const XSS = "<img src=x onerror=alert(1)>";
+
+test("each state shows its own action; markup in typed text stays text", () => {
+  const jobs: Record<string, SlipJobView> = {
+    [id(1)]: { state: "done", total: 287, parts: 1, done: 1, error: null },
+    [id(2)]: { state: "queued", total: 3120, parts: 2, done: 1, error: null },
+    [id(3)]: { state: "stale" },
+    [id(4)]: { state: "none" },
+  };
+  const rows = [
+    row(1, { areaName: XSS, centerName: XSS }),
+    row(2),
+    row(3, { perPage: 4 }),
+    row(4),
+    row(5, { status: "uploaded", voterCount: 0 }),
+    row(6, { status: "failed", problem: "ক্রমিক ১২ পাওয়া যায়নি" }),
+  ];
+  const html = renderToStaticMarkup(<SavedLists rows={rows} jobs={jobs} total={6} page={1} size={20} digits="bn" ocrLang="ben" />);
+  expect(html).not.toContain("<img src=x");
+  expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+  expect(html).toContain("২৮৭"); // Bangla digits
+  expect(html).toContain("ডাউনলোড");
+  expect(html).toContain("তৈরি হচ্ছে ৫০%");
+  expect(html).toContain("লেখা বদলেছে");
+  expect(html).toContain("আবার তৈরি করুন");
+  expect(html).toContain(">তৈরি করুন<");
+  expect(html).toContain("তালিকা পড়ুন");
+  expect(html).toContain("তালিকা মেলেনি");
+  expect(html).toContain("ক্রমিক ১২ পাওয়া যায়নি");
+  expect(html).not.toContain("ZIP");
+});
+
+test("no lists: a short hint instead of an empty table", () => {
+  const html = renderToStaticMarkup(<SavedLists rows={[]} jobs={{}} total={0} page={1} size={20} digits="bn" ocrLang="ben" />);
+  expect(html).toContain("এখনো কোনো তালিকা নেই");
+  expect(html).not.toContain("<table");
+});
+
+test("slip preview: typed text as text, a placeholder for the voter's box, never voter details", () => {
+  const html = renderToStaticMarkup(
+    <SlipPreview
+      text={{ line1: XSS, line2: "দ্বিতীয়", footer: "নিচে", centerName: "কেন্দ্র", areaName: "এলাকা", wardNo: 9 }}
+      perPage={6}
+      digits="bn"
+    />,
+  );
+  expect(html).not.toContain("<img src=x");
+  expect(html).toContain("ওয়ার্ড: ০৯");
+  expect(html).toContain("ভোটারের বক্স — তালিকা থেকে হুবহু");
+  expect(html).not.toContain("পিতা");
+});
+
+test("new slip form: centre, area and ward come after the second line and before the footer, text pre-filled", async () => {
+  const { DEFAULT_SLIP_TEXT } = await import("@/lib/validation/slip");
+  const html = renderToStaticMarkup(<NewSlip defaults={DEFAULT_SLIP_TEXT} digits="bn" ocrLang="ben" />);
+  const at = (label: string) => html.indexOf(label);
+  const order = ["শিরোনাম (প্রথম লাইন)", "দ্বিতীয় লাইন", "কেন্দ্রের নাম", "ভোটার এলাকা", "ওয়ার্ড", "নিচের লাইন (তৈরি করেছে)"].map(at);
+  expect(order.every((i) => i > 0)).toBe(true);
+  expect([...order].sort((a, b) => a - b)).toEqual(order);
+  expect(html).toContain(`value="${DEFAULT_SLIP_TEXT.slipFooter}"`);
+  expect(html).toContain('value="বরকইট সরকারি প্রাথমিক বিদ্যালয়"');
+  expect(html).toContain('value="শীতলপুর"');
+  expect(html).toMatch(/ওয়ার্ড<input[^>]*inputMode="numeric"[^>]*value="৯"/); // typed, shown in Bangla digits
+});
+
+test("new slip form: 6 per page starts selected (even if 4 was saved); only the list is needed to make", async () => {
+  const { DEFAULT_SLIP_TEXT } = await import("@/lib/validation/slip");
+  const html = renderToStaticMarkup(<NewSlip defaults={{ ...DEFAULT_SLIP_TEXT, perPage: 4 }} digits="bn" ocrLang="ben" />);
+  const radios = [...html.matchAll(/<input type="radio" name="perPage"[^>]*>/g)].map((m) => m[0]);
+  expect(radios.length).toBe(2);
+  expect(radios[0]).toContain('checked=""'); // ৬টি comes first
+  expect(radios[1]).not.toContain('checked=""');
+  // no list yet: the button waits for one, and says so
+  expect(html).toMatch(/<button type="button" class="btn self-start[^"]*"[^>]*disabled=""[^>]*>পিডিএফ তৈরি করুন<\/button>/);
+  expect(html).toContain("শুধু ভোটার তালিকা দিন");
+});

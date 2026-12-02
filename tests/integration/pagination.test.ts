@@ -1,5 +1,6 @@
 // Server-side pagination of the documents list.
 import { beforeAll, describe, expect, test } from "bun:test";
+import { uploadFile } from "../helpers/lists";
 
 const ready = !!(process.env.TEST_DATABASE_URL && process.env.R2_BUCKET && process.env.R2_ENDPOINT);
 
@@ -15,9 +16,10 @@ describe.skipIf(!ready)("pagination", () => {
     const acc = await import("@/lib/data/account");
     const up = await import("@/lib/uploads");
     for (const u of [A, B]) await acc.deleteAllUserData(u);
-    // Pending lists are enough for listing (no storage PUT needed); created one by one so order is stable.
+    // One gallery PDF, many lists made from it; created one by one so order is stable.
+    const fileId = await uploadFile(A, new TextEncoder().encode("%PDF-1.4\n%%EOF\n"));
     for (let i = 1; i <= DOCS; i++) {
-      await up.createPdfUpload(A, { contentType: "application/pdf", size: 10, gender: i % 2 ? "male" : "female", fileName: `list-${String(i).padStart(2, "0")}.pdf` });
+      await up.createList(A, { fileId, gender: i % 2 ? "male" : "female", fileName: `list-${String(i).padStart(2, "0")}.pdf` });
     }
   }, 60_000);
 

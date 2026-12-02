@@ -32,13 +32,7 @@ body {
    Use these names so every screen matches the design 1:1.
    --------------------------------------------------------------------------- */
 @layer components {
-  .app { display: flex; min-height: 100vh; }
-  .side { width: 230px; background: #10261d; padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; flex: none; }
-  .logo { font-weight: 700; font-size: 18px; color: #fff; padding: 4px 12px 18px; }
-  .nav { padding: 10px 12px; border-radius: 8px; color: #c9d9d0; text-decoration: none; display: block; min-height: 44px; }
-  .nav:hover { background: #173a2d; color: #fff; }
-  .nav.on { background: #1d4a39; color: #fff; font-weight: 600; }
-  .main { flex: 1; padding: 28px 32px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  .main { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
   .main h1 { margin: 0; font-size: 26px; font-weight: 700; }
   .main h2 { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
   .sub { color: var(--color-muted); margin: 0; }
@@ -75,14 +69,6 @@ body {
   .bar { height: 10px; background: var(--color-primary-tint); border-radius: 5px; }
   .bar > i { display: block; height: 10px; background: var(--color-primary); border-radius: 5px; }
 
-  /* phones: sidebar becomes a horizontal scroller on top */
-  @media (max-width: 768px) {
-    .app { flex-direction: column; }
-    .side { width: auto; flex-direction: row; overflow-x: auto; padding: 8px; align-items: center; }
-    .logo { padding: 0 12px; white-space: nowrap; }
-    .nav { white-space: nowrap; display: flex; align-items: center; }
-    .main { padding: 20px 16px; }
-  }
 }
 
 /* ---- Pagination (components/Pagination.tsx) ---- */

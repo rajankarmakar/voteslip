@@ -9,6 +9,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { createHash } from "node:crypto";
 
 import { storageConfig } from "@/lib/storage-config";
 
@@ -41,7 +42,8 @@ function bucket(): string {
   return bucketName;
 }
 
-export type StorageKind = "pdf" | "poster";
+/** Folder per file kind (posters stored before migration 0016 live under `poster/`). */
+export type StorageKind = "pdf" | "image";
 
 export function newObjectKey(ownerId: string, kind: StorageKind): string {
   if (!/^[A-Za-z0-9_]+$/.test(ownerId)) throw new Error("invalid owner id");
@@ -58,9 +60,24 @@ export async function presignPut(key: string, contentType: string, size: number,
   return { url, headers: { "Content-Type": contentType } };
 }
 
-/** Presigned GET, only after the caller loaded the record under withUser. */
-export async function presignGet(key: string, expiresIn = 120) {
-  return getSignedUrl(s3(), new GetObjectCommand({ Bucket: bucket(), Key: key }), { expiresIn });
+/**
+ * Presigned GET, only after the caller loaded the record under withUser. With `downloadAs`,
+ * the browser saves the file under that name instead of opening it.
+ */
+export async function presignGet(key: string, expiresIn = 120, downloadAs?: string) {
+  const disposition = downloadAs
+    ? `attachment; filename="${downloadAs.replace(/[^A-Za-z0-9._-]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(downloadAs)}`
+    : undefined;
+  return getSignedUrl(
+    s3(),
+    new GetObjectCommand({ Bucket: bucket(), Key: key, ResponseContentDisposition: disposition }),
+    { expiresIn },
+  );
+}
+
+/** Server-side upload (slip PDFs made by the workers). */
+export async function putObject(key: string, body: Uint8Array, contentType: string) {
+  await s3().send(new PutObjectCommand({ Bucket: bucket(), Key: key, Body: body, ContentType: contentType }));
 }
 
 export async function headObject(key: string): Promise<{ size: number; contentType?: string } | null> {
@@ -85,6 +102,19 @@ export async function readHead(key: string, n = 16): Promise<Uint8Array> {
 export async function readObject(key: string): Promise<Uint8Array> {
   const r = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
   return r.Body!.transformToByteArray();
+}
+
+/** SHA-256 (hex) of a stored object, streamed: what actually landed, not what was declared. */
+export async function sha256Object(key: string): Promise<string> {
+  const r = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
+  const hash = createHash("sha256");
+  const reader = r.Body!.transformToWebStream().getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    hash.update(value);
+  }
+  return hash.digest("hex");
 }
 
 export async function deleteObject(key: string) {

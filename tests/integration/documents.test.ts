@@ -1,5 +1,6 @@
 // Document list + delete (spec §9 ডকুমেন্ট, §15 #2 and #16 for documents).
 import { beforeAll, describe, expect, test } from "bun:test";
+import { uploadedList } from "../helpers/lists";
 
 const ready = !!(process.env.TEST_DATABASE_URL && process.env.R2_BUCKET && process.env.R2_ENDPOINT);
 
@@ -7,24 +8,19 @@ describe.skipIf(!ready)("documents", () => {
   const A = "user_docs_A";
   const B = "user_docs_B";
   let docs: typeof import("@/lib/data/documents");
-  let up: typeof import("@/lib/uploads");
   let r2: typeof import("@/lib/r2");
   let tenant: typeof import("@/lib/db/tenant");
   let s: typeof import("@/lib/db/schema");
   const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF\n");
   const all = { q: "", page: 1 } as const;
 
-  async function upload(user: string, meta: { wardNo: number; areaName: string; gender: "male" | "female"; fileName: string }) {
-    const init = await up.createPdfUpload(user, { contentType: "application/pdf", size: pdf.length, ...meta });
-    await fetch(init.uploadUrl, { method: "PUT", body: new Blob([pdf]), headers: init.headers });
-    await up.completePdfUpload(user, init.documentId);
-    return init.documentId;
+  async function upload(user: string, { fileName, ...meta }: { wardNo: number; areaName: string; gender: "male" | "female"; fileName: string }) {
+    return (await uploadedList(user, pdf, meta, fileName)).documentId;
   }
 
   let a1: string;
   beforeAll(async () => {
     docs = await import("@/lib/data/documents");
-    up = await import("@/lib/uploads");
     r2 = await import("@/lib/r2");
     tenant = await import("@/lib/db/tenant");
     s = await import("@/lib/db/schema");
@@ -42,8 +38,7 @@ describe.skipIf(!ready)("documents", () => {
           ownerId: A,
           documentId: a1,
           serialNo: i,
-          name: "নাম",
-          voterNo: "1234567890123",
+          readSerial: i,
           pageNo: 3,
           bbox: { x: 0, y: 0, w: 1, h: 1 },
         })),
@@ -82,17 +77,21 @@ describe.skipIf(!ready)("documents", () => {
     expect((await docs.listDocuments(A, all)).rows.some((r) => r.id === a1)).toBe(true);
   });
 
-  test("delete removes the R2 object, the row and its voters (#16)", async () => {
+  test("delete removes the row and its voters; the PDF stays in the gallery (#16)", async () => {
     const key = await tenant.withUser(A, async (tx) => {
       const { eq } = await import("drizzle-orm");
-      const [r] = await tx.select({ k: s.voterDocuments.r2Key }).from(s.voterDocuments).where(eq(s.voterDocuments.id, a1));
+      const [r] = await tx
+        .select({ k: s.files.r2Key })
+        .from(s.voterDocuments)
+        .innerJoin(s.files, eq(s.files.id, s.voterDocuments.fileId))
+        .where(eq(s.voterDocuments.id, a1));
       return r.k;
     });
     expect(await r2.headObject(key)).not.toBeNull();
 
     expect(await docs.deleteDocument(A, a1)).toBe(true);
 
-    expect(await r2.headObject(key)).toBeNull();
+    expect(await r2.headObject(key)).not.toBeNull(); // cleanup removes it once nothing uses it
     expect((await docs.listDocuments(A, all)).rows.some((r) => r.id === a1)).toBe(false);
     const { count, eq } = await import("drizzle-orm");
     const [v] = await tenant.withUser(A, (tx) => tx.select({ n: count() }).from(s.voters).where(eq(s.voters.documentId, a1)));
@@ -101,8 +100,10 @@ describe.skipIf(!ready)("documents", () => {
   });
 
   test("file name is stored without path parts", async () => {
-    const { pdfUploadInitSchema } = await import("@/lib/validation/upload");
-    const r = pdfUploadInitSchema.parse({ contentType: "application/pdf", size: 1, gender: "male", fileName: "C:\\x\\..\\evil/../list.pdf" });
+    const { fileUploadInitSchema, newListSchema } = await import("@/lib/validation/upload");
+    const r = fileUploadInitSchema.parse({ kind: "pdf", contentType: "application/pdf", size: 1, fileName: "C:\\x\\..\\evil/../list.pdf" });
     expect(r.fileName).toBe("list.pdf");
+    const l = newListSchema.parse({ fileId: crypto.randomUUID(), gender: "male", fileName: "../../list ২.pdf" });
+    expect(l.fileName).toBe("list ২.pdf");
   });
 });

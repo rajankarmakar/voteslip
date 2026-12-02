@@ -6,14 +6,28 @@
 //   3. fills CRON_SECRET / IP_HASH_SALT / APP_ORIGIN when they are not set,
 //   4. runs Next.js as app_user (NOBYPASSRLS), with every owner credential removed from its env,
 //   5. sets the Railway Bucket's CORS rule for APP_ORIGIN (when a Railway Bucket is configured),
-//   6. calls /api/cron/purge about once a day (one replica per day claims the run).
+//   6. calls /api/cron/purge about once a day (one replica per day claims the run),
+//   7. runs the slip PDF workers (scripts/worker.ts) next to Next.js, with the same env.
 // Locally and in CI, DATABASE_URL is already app_user: steps 1, 2 and 6 are skipped.
 //
 // Extra args go to `next start`, e.g. `bun run start -p 3000`.
+import { readFileSync } from "node:fs";
+import { availableParallelism, totalmem } from "node:os";
 import postgres from "postgres";
 import { sslFor } from "../lib/db/ssl";
 import { storageConfig } from "../lib/storage-config";
-import { appOrigin, appUrlFrom, applyStorageCors, childEnv, claimPurge, isOwnerUrl, prepareDatabase, releasePurge } from "./launcher";
+import {
+  appOrigin,
+  appUrlFrom,
+  applyStorageCors,
+  childEnv,
+  claimPurge,
+  isOwnerUrl,
+  prepareDatabase,
+  releasePurge,
+  machine,
+  workerCount,
+} from "./launcher";
 
 const log = (m: string) => console.log(`[launcher] ${m}`);
 const env = process.env;
@@ -37,11 +51,44 @@ const child = Bun.spawn([process.execPath, "run", "next", "start", ...args], {
   env: childEnv(env, set),
   stdio: ["inherit", "inherit", "inherit"],
 });
-let stopping = false;
+let stopping = false; // a shutdown was asked for (redeploy), or Next.js exited
+
+// ---- slip PDF workers: restarted if one exits, until shutdown
+const workers = new Set<ReturnType<typeof Bun.spawn>>();
+const readFile = (p: string) => {
+  try {
+    return readFileSync(p, "utf8");
+  } catch {
+    return null;
+  }
+};
+const box = machine(readFile, availableParallelism(), totalmem());
+const nWorkers = env.DATABASE_URL ? workerCount(env, box) : 0;
+function startWorker(i: number) {
+  const w = Bun.spawn([process.execPath, "--conditions=react-server", "scripts/worker.ts"], {
+    env: { ...childEnv(env, set), SLIP_WORKER_NAME: `worker ${i + 1}` },
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  workers.add(w);
+  void w.exited.then((code) => {
+    workers.delete(w);
+    if (stopping) return;
+    log(`worker ${i + 1} exited (${code}); restarting in 5 s`);
+    setTimeout(() => !stopping && startWorker(i), 5_000);
+  });
+}
+for (let i = 0; i < nWorkers; i++) startWorker(i);
+log(
+  `${nWorkers} slip worker(s)${env.SLIP_WORKERS ? " (SLIP_WORKERS)" : ""}; ` +
+    `${box.cpus} CPU(s), ${Math.round(box.memBytes / 1048576)} MB memory available`,
+);
+
+let requested = false;
 for (const sig of ["SIGTERM", "SIGINT"] as const) {
   process.on(sig, () => {
-    stopping = true;
+    requested = stopping = true;
     child.kill(sig);
+    for (const w of workers) w.kill(sig);
   });
 }
 
@@ -75,6 +122,9 @@ if (ownerUrl) {
 }
 
 const code = await child.exited;
+stopping = true;
+for (const w of workers) w.kill("SIGTERM");
+await Promise.all([...workers].map((w) => w.exited));
 if (timer) clearInterval(timer);
 await owner?.end({ timeout: 5 });
-process.exit(stopping ? 0 : code); // a requested shutdown (redeploy) is not a crash
+process.exit(requested ? 0 : code); // a requested shutdown (redeploy) is not a crash
