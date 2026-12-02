@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pagination } from "@/components/Pagination";
@@ -38,45 +39,84 @@ function Pill({ t }: { t: Tag }) {
   return <span className={`inline-block rounded-full px-2 text-[12px] ${t.cls}`}>{t.text}</span>;
 }
 
-/** The ⋯ menu of one file: use it on a slip, or delete it. Closes on a click outside or Escape. */
+const MENU_W = 176;
+const MENU_H = 96;
+
+/**
+ * The ⋯ menu of one file: use it on a slip, or delete it. It floats above the page (a portal
+ * with fixed position), so the table's scroll box can't clip it; it opens upward near the
+ * bottom of the screen. Closes on a click outside, Escape, scrolling or resizing.
+ */
 function ItemMenu({ name, busy, onDelete }: { name: string; busy: boolean; onDelete: () => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+
+  function toggle() {
+    if (at) return setAt(null);
+    const r = button.current!.getBoundingClientRect();
+    const below = r.bottom + 4 + MENU_H <= window.innerHeight;
+    setAt({ top: below ? r.bottom + 4 : r.top - 4 - MENU_H, left: Math.max(8, r.right - MENU_W) });
+  }
+
   useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    if (!at) return;
+    const close = () => setAt(null);
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!menu.current?.contains(t) && !button.current?.contains(t)) close();
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      close();
+      button.current?.focus();
+    };
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", esc);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    menu.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
     return () => {
       document.removeEventListener("pointerdown", away);
       document.removeEventListener("keydown", esc);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
     };
-  }, [open]);
+  }, [at]);
+
+  const item = "rounded-[7px] px-3 py-2 text-left text-[14px] no-underline hover:bg-[#eef3ef] focus:bg-[#eef3ef] focus:outline-none";
   return (
-    <div ref={ref} className="relative">
-      <button type="button" className="ib" aria-label={`${name} — আরও কাজ`} aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen((o) => !o)} disabled={busy}>
+    <>
+      <button ref={button} type="button" className="ib" aria-label={`${name} — আরও কাজ`} aria-expanded={at !== null} aria-haspopup="menu" onClick={toggle} disabled={busy}>
         {busy ? <span className="text-[12px]">…</span> : <Dots />}
       </button>
-      {open && (
-        <div role="menu" className="absolute right-0 top-full z-10 mt-1 flex min-w-[160px] flex-col rounded-[10px] border border-[var(--color-border)] bg-white p-1 shadow-[0_4px_16px_rgba(22,33,28,.12)]">
-          <Link role="menuitem" href="/" className="rounded-[7px] px-3 py-2 text-left text-[14px] text-[var(--color-ink)] no-underline hover:bg-[#eef3ef]">
-            স্লিপে ব্যবহার
-          </Link>
-          <button
-            type="button"
-            role="menuitem"
-            className="rounded-[7px] px-3 py-2 text-left text-[14px] text-red-700 hover:bg-[#fdecea]"
-            onClick={() => {
-              setOpen(false);
-              onDelete();
-            }}
+      {at &&
+        createPortal(
+          <div
+            ref={menu}
+            role="menu"
+            aria-label={name}
+            style={{ top: at.top, left: at.left, width: MENU_W }}
+            className="fixed z-50 flex flex-col rounded-[10px] border border-[var(--color-border)] bg-white p-1 shadow-[0_8px_24px_rgba(22,33,28,.16)]"
           >
-            মুছুন
-          </button>
-        </div>
-      )}
-    </div>
+            <Link role="menuitem" href="/" className={`${item} text-[var(--color-ink)]`}>
+              স্লিপে ব্যবহার
+            </Link>
+            <button
+              type="button"
+              role="menuitem"
+              className={`${item} text-red-700 hover:!bg-[#fdecea] focus:!bg-[#fdecea]`}
+              onClick={() => {
+                setAt(null);
+                onDelete();
+              }}
+            >
+              মুছুন
+            </button>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 
