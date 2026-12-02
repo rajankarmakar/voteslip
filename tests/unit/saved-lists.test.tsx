@@ -108,4 +108,7 @@ test("new slip form: centre, area and ward come after the second line and before
   expect(order.every((i) => i > 0)).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);
   expect(html).toContain(`value="${DEFAULT_SLIP_TEXT.slipFooter}"`);
+  expect(html).toContain('value="বরকইট সরকারি প্রাথমিক বিদ্যালয়"');
+  expect(html).toContain('value="শীতলপুর"');
+  expect(html).toMatch(/<option value="9" selected="">০৯<\/option>/);
 });

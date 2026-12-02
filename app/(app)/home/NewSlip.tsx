@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MAX_PDF_BYTES, sniff } from "@/lib/files";
 import { fmtDigits, fmtNumber } from "@/lib/text";
-import { SLIP_LIMITS, type SlipText } from "@/lib/validation/slip";
+import { DEFAULT_LIST_PLACE, SLIP_LIMITS, type SlipText } from "@/lib/validation/slip";
 import { requestSlipsAction, saveDefaultsAction, saveListAction } from "../actions";
 import { scanError, scanList, type ScanProgress } from "./scan";
 import { SlipPreview } from "./SlipPreview";
@@ -45,9 +45,9 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
   const [scan, setScan] = useState<Scan>({ k: "idle" });
 
   const [gender, setGender] = useState<"male" | "female">("male");
-  const [centerName, setCenterName] = useState("");
-  const [areaName, setAreaName] = useState("");
-  const [wardNo, setWardNo] = useState("");
+  const [centerName, setCenterName] = useState<string>(DEFAULT_LIST_PLACE.centerName);
+  const [areaName, setAreaName] = useState<string>(DEFAULT_LIST_PLACE.areaName);
+  const [wardNo, setWardNo] = useState(String(DEFAULT_LIST_PLACE.wardNo));
 
   const [text, setText] = useState(defaults);
   const [poster, setPoster] = useState<{ blob: Blob; url: string } | null>(null);
@@ -107,9 +107,9 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
     setFile(null);
     setDocumentId(null);
     setScan({ k: "idle" });
-    setCenterName("");
-    setAreaName("");
-    setWardNo("");
+    setCenterName(DEFAULT_LIST_PLACE.centerName);
+    setAreaName(DEFAULT_LIST_PLACE.areaName);
+    setWardNo(String(DEFAULT_LIST_PLACE.wardNo));
     if (poster) URL.revokeObjectURL(poster.url);
     setPoster(null);
   }
