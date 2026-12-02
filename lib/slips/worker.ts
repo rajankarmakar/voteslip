@@ -71,12 +71,13 @@ export async function runOnePart(log: (m: string) => void = () => {}): Promise<S
       if (!list[i]) throw new Error(`serial ${i + 1} has no box`);
     }
 
-    const { posterKey, ...spec } = work.spec;
+    // Jobs asked for before the poster left the slip still carry a posterKey: ignored.
+    const { perPage, text, qrUrl } = work.spec;
     const pdf = await composePart(
       await source(work.sourceKey),
       list,
-      { ...spec, poster: posterKey ? await readObject(posterKey) : null },
-      { part, start: work.start, count: work.count, sheets: sheetsFor(work.count, spec.perPage) },
+      { perPage, text, qrUrl },
+      { part, start: work.start, count: work.count, sheets: sheetsFor(work.count, perPage) },
     );
     const key = slipPartKey(owner, work.documentId, jobId, part);
     await putObject(key, pdf, "application/pdf");

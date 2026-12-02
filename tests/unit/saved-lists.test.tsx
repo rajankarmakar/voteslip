@@ -53,7 +53,7 @@ test("each state shows its own action; markup in typed text stays text", () => {
   const jobs: Record<string, SlipJobView> = {
     [id(1)]: { state: "done", total: 287, parts: 1, done: 1, error: null },
     [id(2)]: { state: "queued", total: 3120, parts: 2, done: 1, error: null },
-    [id(3)]: { state: "stale", reason: "poster" },
+    [id(3)]: { state: "stale" },
     [id(4)]: { state: "none" },
   };
   const rows = [
@@ -70,7 +70,7 @@ test("each state shows its own action; markup in typed text stays text", () => {
   expect(html).toContain("২৮৭"); // Bangla digits
   expect(html).toContain("ডাউনলোড");
   expect(html).toContain("তৈরি হচ্ছে ৫০%");
-  expect(html).toContain("পোস্টার বদলেছে");
+  expect(html).toContain("লেখা বদলেছে");
   expect(html).toContain("আবার তৈরি করুন");
   expect(html).toContain(">তৈরি করুন<");
   expect(html).toContain("তালিকা পড়ুন");
@@ -90,7 +90,6 @@ test("slip preview: typed text as text, a placeholder for the voter's box, never
     <SlipPreview
       text={{ line1: XSS, line2: "দ্বিতীয়", footer: "নিচে", centerName: "কেন্দ্র", areaName: "এলাকা", wardNo: 9 }}
       perPage={6}
-      posterUrl={null}
       digits="bn"
     />,
   );

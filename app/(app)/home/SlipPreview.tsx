@@ -52,13 +52,11 @@ const ellipsis = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "elli
 export function SlipPreview({
   text,
   perPage,
-  posterUrl,
   digits,
   width = 448,
 }: {
   text: PreviewText;
   perPage: 4 | 6;
-  posterUrl: string | null;
   digits: "bn" | "en";
   width?: number;
 }) {
@@ -163,13 +161,8 @@ export function SlipPreview({
                 <div key={i} style={{ background: on ? "#111" : "#fff" }} />
               ))}
             </div>
-            {posterUrl ? (
-              // Presigned GET or a local blob: URL; next/image would proxy through the server.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={posterUrl} alt="" style={{ width: k.pw, height: k.ph, objectFit: "contain" }} />
-            ) : (
-              <BallotBox size={k.pw * 0.8} />
-            )}
+            {/* The poster is never printed: it is shown on the QR page. */}
+            <BallotBox size={k.pw * 0.8} />
           </div>
         </div>
       </div>
@@ -177,7 +170,7 @@ export function SlipPreview({
   );
 }
 
-/** The ballot-box picture printed when a list has no poster (as in lib/pdf/slip.ts). */
+/** The ballot-box picture printed under the QR code (as in lib/pdf/slip.ts). */
 function BallotBox({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none" stroke="#111" strokeWidth="2.5" strokeLinejoin="round">

@@ -64,7 +64,7 @@ export const voterDocuments = pgTable("voter_documents", {
   slipLine2: text("slip_line2").notNull().default(""),
   slipFooter: text("slip_footer").notNull().default(""),
   perPage: integer("per_page").$type<PerPage>().notNull().default(6),
-  /** Verified poster image; never sent to the browser. */
+  /** Verified poster image, shown on the QR page (never printed); the key never reaches the browser. */
   posterKey: text("poster_key"),
   /** Public QR address /p/<qrCode> (database-generated). */
   qrCode: text("qr_code").notNull().default(sql`substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)`),
@@ -98,8 +98,11 @@ export const imageUploads = pgTable("image_uploads", {
   createdAt: createdAt(),
 });
 
-/** What a slip job prints (migration 0014): the list's details when it was asked for. */
-export type JobSpec = { perPage: PerPage; text: SlipText; qrUrl: string; posterKey: string | null };
+/**
+ * What a slip job prints (migration 0014): the list's details when it was asked for. The
+ * poster is not printed (it is shown on the QR page), so it is not part of the spec.
+ */
+export type JobSpec = { perPage: PerPage; text: SlipText; qrUrl: string };
 export type SlipJobStatus = "queued" | "done" | "failed";
 export type SlipPartStatus = "queued" | "running" | "done" | "failed";
 
