@@ -3,6 +3,7 @@
 // exactly like "not found", and A's data must be unchanged afterwards.
 // Also #8 (markup stays text).
 import { beforeAll, describe, expect, test } from "bun:test";
+import { parseListFilters } from "@/lib/validation/documents";
 import { uploadedList } from "../helpers/lists";
 
 const ready = !!(process.env.TEST_DATABASE_URL && process.env.R2_BUCKET && process.env.R2_ENDPOINT);
@@ -21,7 +22,7 @@ describe.skipIf(!ready)("security gate #2: user B with user A's ids", () => {
     for (const u of [A, B]) await acc.deleteAllUserData(u);
     const ocr = await import("@/lib/data/ocr");
     const v = await import("@/lib/validation/ocr");
-    const docs = await import("@/lib/data/documents");
+    const lists = await import("@/lib/data/lists");
     const tenant = await import("@/lib/db/tenant");
     const s = await import("@/lib/db/schema");
 
@@ -40,7 +41,7 @@ describe.skipIf(!ready)("security gate #2: user B with user A's ids", () => {
     await ocr.finishProcessing(A, { documentId: ids.processed, pageCount: 1, expectedCount: 2, suspiciousPages: [] });
 
     snapshot = async () => ({
-      documents: (await docs.listDocuments(A, { q: "", page: 1 })).rows,
+      documents: (await lists.listSavedLists(A, { page: 1, size: 20 }, parseListFilters({}))).rows,
       voters: await tenant.withUser(A, (tx) => tx.select().from(s.voters).orderBy(s.voters.serialNo)),
     });
   }, 60_000);
@@ -64,7 +65,8 @@ describe.skipIf(!ready)("security gate #2: user B with user A's ids", () => {
     expect(await up.setListPoster(B, ids.processed, null)).toBe(false);
 
     // documents: list, delete one, bulk delete
-    expect((await docs.listDocuments(B, { q: "", page: 1 })).rows).toEqual([]);
+    const lists = await import("@/lib/data/lists");
+    expect((await lists.listSavedLists(B, { page: 1, size: 20 }, parseListFilters({}))).rows).toEqual([]);
     expect(await docs.listWards(B)).toEqual([]);
     expect(await docs.deleteDocument(B, ids.processed)).toBe(false);
     expect(await docs.deleteDocuments(B, [ids.processed, ids.uploaded])).toBe(0);
@@ -73,8 +75,8 @@ describe.skipIf(!ready)("security gate #2: user B with user A's ids", () => {
   });
 
   test("#8: markup in every user field round-trips verbatim as text", async () => {
-    const docs = await import("@/lib/data/documents");
-    const rows = (await docs.listDocuments(A, { q: "", page: 1 })).rows;
+    const lists = await import("@/lib/data/lists");
+    const rows = (await lists.listSavedLists(A, { page: 1, size: 20 }, parseListFilters({}))).rows;
     expect(rows.map((r) => r.areaName)).toEqual([XSS, XSS]);
   });
 });

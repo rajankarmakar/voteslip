@@ -1,26 +1,24 @@
 import { expect, test } from "bun:test";
-import { parseDocumentFilters } from "@/lib/validation/documents";
+import { parseListFilters } from "@/lib/validation/documents";
 
 test("parses valid filters, Bangla ward digits", () => {
-  expect(parseDocumentFilters({ q: " তেতুই ", ward: "০১", gender: "female", status: "reviewed", page: "2" })).toEqual({
-    q: "তেতুই",
-    ward: 1,
-    gender: "female",
-    status: "reviewed",
-    page: 2,
-  });
+  expect(
+    parseListFilters({ q: " তেতুই ", ward: "০১", gender: "female", st: "making", since: "7d", sort: "voters", dir: "asc" }),
+  ).toEqual({ q: "তেতুই", ward: 1, gender: "female", st: "making", since: "7d", sort: "voters", dir: "asc" });
 });
 
-test("bad values fall back to 'all' instead of erroring", () => {
-  expect(parseDocumentFilters({ ward: "999", gender: "x", status: "deleted", page: "-3" })).toEqual({
+test("bad values fall back to 'all', newest first, instead of erroring", () => {
+  expect(parseListFilters({ ward: "999", gender: "x", st: "stale", since: "1y", sort: "id; drop", dir: "up" })).toEqual({
     q: "",
     ward: undefined,
     gender: undefined,
-    status: undefined,
-    page: 1,
+    st: undefined,
+    since: undefined,
+    sort: "date",
+    dir: "desc",
   });
-  expect(parseDocumentFilters({ q: ["a", "b"] }).q).toBe("a");
-  expect(parseDocumentFilters({ q: "x".repeat(500) }).q.length).toBe(80);
+  expect(parseListFilters({ q: ["a", "b"] }).q).toBe("a");
+  expect(parseListFilters({ q: "x".repeat(500) }).q.length).toBe(80);
 });
 
 test("documentIdsSchema: 1–500 uuids only", async () => {
