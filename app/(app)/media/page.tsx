@@ -7,10 +7,11 @@ import { fmtBytes, fmtNumber } from "@/lib/text";
 import { parseMediaFilters } from "@/lib/validation/media";
 import { MediaFiles, type MediaRow } from "./MediaFiles";
 import { MediaToolbar } from "./MediaToolbar";
+import { UploadButton } from "./MediaUpload";
 
 // "মিডিয়া" (approved design: artifact 3Dcy6v6yeqGXJzkKeNAMaJ, board Media): every PDF and poster
-// image in the user's gallery, by kind, searched and sorted, all in the URL. Uploading here and
-// the drop zone come next (PR 5); for now files arrive through the Dashboard.
+// image in the user's gallery, by kind, searched and sorted, all in the URL. Files can be added
+// here too (button, or dropped anywhere on the page): they go into the gallery, no list is made.
 
 const TABS = [
   { t: null, label: "সব" },
@@ -42,13 +43,16 @@ export default async function MediaPage({ searchParams }: PageProps<"/media">) {
   };
 
   const rows: MediaRow[] = media.rows.map(({ createdAt, ...r }) => ({ ...r, date: uploadedOn(createdAt, digits), size: fmtBytes(r.sizeBytes, digits) }));
-  const empty = f.q ? `“${f.q}” নামে কোনো ফাইল পাওয়া যায়নি।` : "এখনো কোনো ফাইল নেই। ড্যাশবোর্ডে ভোটার তালিকার পিডিএফ বা পোস্টার ছবি দিলে এখানে জমা থাকবে।";
+  const empty = f.q ? `“${f.q}” নামে কোনো ফাইল পাওয়া যায়নি।` : "এখনো কোনো ফাইল নেই। ভোটার তালিকার পিডিএফ বা পোস্টার ছবি আপলোড করুন।";
 
   return (
     <>
-      <div>
-        <h1>মিডিয়া</h1>
-        <p className="sub">ভোটার তালিকার পিডিএফ ও পোস্টার ছবি — একবার আপলোড, বারবার ব্যবহার</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1>মিডিয়া</h1>
+          <p className="sub">ভোটার তালিকার পিডিএফ ও পোস্টার ছবি — একবার আপলোড, বারবার ব্যবহার</p>
+        </div>
+        <UploadButton />
       </div>
 
       <div className="flex flex-col gap-4">

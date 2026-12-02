@@ -8,6 +8,8 @@ import { Pagination } from "@/components/Pagination";
 import type { MediaItem } from "@/lib/data/files";
 import { fmtDigits, fmtNumber } from "@/lib/text";
 import { deleteFileAction } from "../actions";
+import { DropOverlay, UploadStrip, useFileDrop } from "./MediaUpload";
+import { useUploads } from "./uploads";
 import { useMediaView } from "./view";
 
 /** A gallery file as the page shows it; date and size are formatted on the server. */
@@ -42,12 +44,15 @@ function Pill({ t }: { t: Tag }) {
 const MENU_W = 176;
 const MENU_H = 96;
 
+/** "স্লিপে ব্যবহার": the Dashboard's new-slip form, started with this file (list PDF or poster). */
+const slipHref = (f: MediaRow) => (f.kind === "pdf" ? `/?pdf=${f.id}` : `/?poster=${f.id}`);
+
 /**
  * The ⋯ menu of one file: use it on a slip, or delete it. It floats above the page (a portal
  * with fixed position), so the table's scroll box can't clip it; it opens upward near the
  * bottom of the screen. Closes on a click outside, Escape, scrolling or resizing.
  */
-function ItemMenu({ name, busy, onDelete }: { name: string; busy: boolean; onDelete: () => void }) {
+function ItemMenu({ name, use, busy, onDelete }: { name: string; use: string; busy: boolean; onDelete: () => void }) {
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -99,7 +104,7 @@ function ItemMenu({ name, busy, onDelete }: { name: string; busy: boolean; onDel
             style={{ top: at.top, left: at.left, width: MENU_W }}
             className="fixed z-50 flex flex-col rounded-[10px] border border-[var(--color-border)] bg-white p-1 shadow-[0_8px_24px_rgba(22,33,28,.16)]"
           >
-            <Link role="menuitem" href="/" className={`${item} text-[var(--color-ink)]`}>
+            <Link role="menuitem" href={use} className={`${item} text-[var(--color-ink)]`}>
               স্লিপে ব্যবহার
             </Link>
             <button
@@ -141,7 +146,14 @@ export function MediaFiles({
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [dims, setDims] = useState<Record<string, string>>({});
+  const drag = useFileDrop();
+  const { landed } = useUploads();
   const n = (v: number) => fmtNumber(v, digits);
+
+  // Each uploaded file shows up in the list at once.
+  useEffect(() => {
+    if (landed > 0) router.refresh();
+  }, [landed, router]);
 
   const name = (f: MediaRow) => f.fileName ?? (f.kind === "pdf" ? "ভোটার তালিকা" : "ছবি");
   const tag = (f: MediaRow): Tag => {
@@ -174,7 +186,8 @@ export function MediaFiles({
 
   return (
     <>
-      <section aria-label="ফাইল" className="flex flex-col gap-3.5 rounded-[14px] border-2 border-dashed border-[#c9d3cc] bg-white p-4">
+      <section aria-label="ফাইল — এখানে টেনে এনে ছাড়লে আপলোড হবে" className="relative flex flex-col gap-3.5 rounded-[14px] border-2 border-dashed border-[#c9d3cc] bg-white p-4">
+        <UploadStrip digits={digits} />
         {message && (
           <p role="alert" className="text-[14px] text-red-700">
             {message}
@@ -213,7 +226,7 @@ export function MediaFiles({
                       <Pill t={tag(f)} />
                     </div>
                   </div>
-                  <ItemMenu name={name(f)} busy={busy === f.id} onDelete={() => remove(f)} />
+                  <ItemMenu name={name(f)} use={slipHref(f)} busy={busy === f.id} onDelete={() => remove(f)} />
                 </div>
               </li>
             ))}
@@ -263,10 +276,10 @@ export function MediaFiles({
                     <td className="whitespace-nowrap text-[var(--color-muted)]">{f.date}</td>
                     <td className="whitespace-nowrap">
                       <div className="flex items-center justify-end gap-2">
-                        <Link href="/" className="text-[14px] font-semibold">
+                        <Link href={slipHref(f)} className="text-[14px] font-semibold">
                           স্লিপে ব্যবহার
                         </Link>
-                        <ItemMenu name={name(f)} busy={busy === f.id} onDelete={() => remove(f)} />
+                        <ItemMenu name={name(f)} use={slipHref(f)} busy={busy === f.id} onDelete={() => remove(f)} />
                       </div>
                     </td>
                   </tr>
@@ -275,6 +288,15 @@ export function MediaFiles({
             </table>
           </div>
         )}
+
+        <p className="flex items-center justify-center gap-2 text-[13px] text-[var(--color-muted)]">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 16V4M7 9l5-5 5 5" />
+          </svg>
+          যেকোনো জায়গায় পিডিএফ বা ছবি (JPG, PNG, WebP) টেনে এনে ছাড়ুন — আপলোড শুরু হবে
+        </p>
+
+        {drag && <DropOverlay drag={drag} digits={digits} />}
       </section>
 
       <Pagination total={total} page={page} size={size} digits={digits} label="টি ফাইল" />

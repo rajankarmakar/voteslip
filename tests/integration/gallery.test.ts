@@ -108,6 +108,13 @@ describe.skipIf(!ready)("gallery: pick, reuse, delete", () => {
 
     expect(await gallery.listGallery(B, "pdf")).toEqual([]);
     expect(await gallery.listGallery(B, "image")).toEqual([]);
+
+    // one file, for "স্লিপে ব্যবহার": only your own, only of that kind, only when ready
+    expect(await gallery.getGalleryFile(A, "image", image)).toMatchObject({ id: image, fileName: "poster.jpg", url: expect.stringContaining("X-Amz-Signature=") });
+    expect(await gallery.getGalleryFile(A, "pdf", scanned.id)).toMatchObject({ id: scanned.id, scanned: true, url: null });
+    expect(await gallery.getGalleryFile(A, "pdf", image)).toBeNull();
+    expect(await gallery.getGalleryFile(B, "image", image)).toBeNull();
+    expect(await gallery.getGalleryFile(A, "pdf", pending.fileId)).toBeNull();
   });
 
   test("media page: kinds with counts, search, order, paging, PDF state", async () => {
