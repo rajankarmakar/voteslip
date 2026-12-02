@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { GalleryItem } from "@/lib/data/files";
-import { fmtDigits, fmtNumber } from "@/lib/text";
+import { fmtBytes, fmtDigits, fmtNumber } from "@/lib/text";
 import { deleteFileAction, galleryAction } from "../actions";
 
 // "আগের ফাইল": pick a voter-list PDF or poster image uploaded before (the gallery, migration
@@ -15,11 +15,6 @@ function date(d: Date | string, digits: "bn" | "en") {
   const x = new Date(d);
   const s = `${String(x.getDate()).padStart(2, "0")}/${String(x.getMonth() + 1).padStart(2, "0")}/${x.getFullYear()}`;
   return fmtDigits(s, digits);
-}
-
-function size(bytes: number | null, digits: "bn" | "en") {
-  if (bytes == null) return null;
-  return bytes >= 1048576 ? `${fmtDigits((bytes / 1048576).toFixed(1), digits)} MB` : `${fmtNumber(Math.max(1, Math.round(bytes / 1024)), digits)} KB`;
 }
 
 export function FilePicker({
@@ -108,7 +103,7 @@ export function FilePicker({
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-semibold">{item.fileName ?? "ভোটার তালিকা"}</span>
                     <span className="sub text-[13px]">
-                      {[date(item.createdAt, digits), size(item.sizeBytes, digits), used(item)].filter(Boolean).join(" · ")}
+                      {[date(item.createdAt, digits), fmtBytes(item.sizeBytes, digits), used(item)].filter(Boolean).join(" · ")}
                     </span>
                   </span>
                   {item.scanned && <span className="tag">পড়া হয়ে আছে</span>}

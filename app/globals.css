@@ -79,6 +79,19 @@ body {
   .pg.off { color: var(--color-muted); opacity: 0.6; }
 }
 
+/* ---- Media page (app/(app)/media): segmented toggles, icon buttons, type tabs ---- */
+@layer components {
+  .seg { display: inline-flex; gap: 2px; border: 1px solid var(--color-border); border-radius: 10px; padding: 3px; background: #fff; }
+  .seg button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; border-radius: 7px; min-height: 36px; padding: 0 12px; font-size: 14px; color: #3b4a42; cursor: pointer; }
+  .seg button:hover { background: #eef3ef; }
+  .seg button[aria-pressed="true"] { background: var(--color-primary); color: #fff; font-weight: 600; }
+  .ib { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--color-muted); cursor: pointer; }
+  .ib:hover { background: #eef3ef; color: var(--color-ink); }
+  .tab { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 10px 4px; border-bottom: 2px solid transparent; color: var(--color-muted); text-decoration: none; }
+  .tab:hover { color: var(--color-ink); }
+  .tab[aria-current="true"] { color: #0b5a41; font-weight: 600; border-bottom-color: var(--color-primary); }
+}
+
 /* ---- Full-page poster (/formats/print) ---- */
 @layer components {
   .poster-sheet { display: flex; align-items: center; justify-content: center; }
