@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MAX_PDF_BYTES, sniff } from "@/lib/files";
-import { fmtDigits, fmtNumber } from "@/lib/text";
+import { fmtNumber } from "@/lib/text";
 import { DEFAULT_LIST_PLACE, SLIP_LIMITS, type SlipText } from "@/lib/validation/slip";
 import type { GalleryItem } from "@/lib/data/files";
 import { requestSlipsAction, saveDefaultsAction, saveListAction, setPosterAction } from "../actions";
 import { FilePicker } from "./FilePicker";
 import { scanError, scanList, type ScanProgress } from "./scan";
 import { SlipPreview } from "./SlipPreview";
+import { WardInput, wardValue } from "./WardInput";
 import { listFromFile, preparePoster, uploadError, uploadListPdf, uploadPoster, type NewListResult } from "./upload";
 
 type Scan =
@@ -26,7 +27,6 @@ const ACTION_ERRORS: Record<string, string> = {
 };
 
 const input = "in";
-const WARDS = Array.from({ length: 99 }, (_, i) => i + 1);
 
 /** The poster: a new picture (uploaded on "make"), or one already in the gallery. */
 type Poster = { k: "new"; blob: Blob; url: string; name: string } | { k: "gallery"; fileId: string; url: string | null; name: string };
@@ -189,7 +189,7 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
       fail(
         await saveListAction({
           documentId,
-          details: { ...text, centerName, areaName, wardNo, gender },
+          details: { ...text, centerName, areaName, wardNo: wardValue(wardNo), gender },
         }),
       );
       fail(await requestSlipsAction(documentId));
@@ -371,14 +371,7 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
             </label>
             <label className="lbl">
               ওয়ার্ড
-              <select className={input} value={wardNo} onChange={(e) => setWardNo(e.target.value)}>
-                <option value="">—</option>
-                {WARDS.map((w) => (
-                  <option key={w} value={w}>
-                    {fmtDigits(String(w).padStart(2, "0"), digits)}
-                  </option>
-                ))}
-              </select>
+              <WardInput className={input} value={wardNo} onChange={setWardNo} digits={digits} />
             </label>
           </div>
           <label className="lbl">
@@ -494,7 +487,7 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
               footer: text.slipFooter,
               centerName,
               areaName,
-              wardNo: wardNo ? Number(wardNo) : null,
+              wardNo: wardValue(wardNo),
             }}
             perPage={text.perPage}
             digits={digits}

@@ -43,7 +43,7 @@ export const DEFAULT_LIST_PLACE = {
 
 const optionalLine = (max: number) => oneLine(max).transform((s) => s || null);
 
-/** One list's details form. Ward comes from a select ("" = none). */
+/** One list's details form. Ward: 1–99, or "" / null for none. */
 export const listDetailsSchema = z
   .object({
     ...slipTextShape,
