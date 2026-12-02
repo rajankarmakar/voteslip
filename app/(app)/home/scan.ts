@@ -1,10 +1,11 @@
 // Finds every voter box of a list in the browser and checks their order (lib/ocr/pipeline).
 // Only box positions and serials go to the server; the voter's details stay in the PDF.
 // Each run starts from the first page: the server's order check needs one complete scan.
+import type { Dict } from "@/lib/i18n";
 import { finishScanAction, saveScanPageAction, startScanAction } from "../actions";
 
 export type ScanProgress =
-  | { k: "loading"; what: string; pct?: number }
+  | { k: "loading"; what: "fetching" | "firstTime"; pct?: number }
   | { k: "page"; pageNo: number; numPages: number };
 
 export type ScanResult = { passed: boolean; found: number; expected: number | null; problem: string | null };
@@ -29,7 +30,7 @@ async function scan(
   onProgress: (p: ScanProgress) => void,
   shouldStop: () => boolean,
 ): Promise<ScanResult | null> {
-  onProgress({ k: "loading", what: "তালিকা আনা হচ্ছে…" });
+  onProgress({ k: "loading", what: "fetching" });
   const start = await startScanAction({ documentId, restart: true });
   if (!start.ok) throw new Error(start.error);
   const pdfRes = await fetch(start.pdfUrl);
@@ -39,7 +40,7 @@ async function scan(
   // Heavy libraries are loaded only here (spec §8). The scan runs in a Web Worker: the page
   // stays usable while the list is read.
   const { scanInWorker } = await import("@/lib/ocr/scan-client");
-  const loading = "প্রস্তুত হচ্ছে (প্রথমবার ১১ MB ডাউনলোড)…";
+  const loading = "firstTime";
   onProgress({ k: "loading", what: loading, pct: 0 });
   const r = await scanInWorker({
     pdfData,
@@ -68,10 +69,7 @@ async function scan(
   return { passed: fin.passed, found: fin.found, expected: fin.expected, problem: fin.problem };
 }
 
-export const scanError = (e: unknown) =>
-  e instanceof Error && e.message === "rate_limited"
-    ? "অনেকবার সংরক্ষণ হয়েছে। কিছুক্ষণ পরে আবার চালান।"
-    : "তালিকা পড়া যায়নি। আবার চেষ্টা করুন।";
+export const scanError = (e: unknown, t: Dict) => (e instanceof Error && e.message === "rate_limited" ? t.scan.rateLimited : t.scan.failed);
 
 // Lists being read in this tab right now (the form and the table share it), so the table
 // never starts a second reading of the same list.

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireUserOrNotFound } from "@/lib/auth";
 import { getGalleryFile } from "@/lib/data/files";
 import { getSettings } from "@/lib/data/settings";
+import { getUi } from "@/lib/i18n/server";
 import { CurrentGeneration } from "./home/CurrentGeneration";
 import { NewSlip } from "./home/NewSlip";
 
@@ -16,8 +17,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const params = await searchParams;
   const pdfId = fileId(params.pdf);
   const posterId = fileId(params.poster);
-  const [{ slipLine1, slipLine2, slipFooter, perPage, digits, ocrLang }, pdf, poster] = await Promise.all([
+  const [{ slipLine1, slipLine2, slipFooter, perPage, ocrLang }, { digits, t }, pdf, poster] = await Promise.all([
     getSettings(userId),
+    getUi(userId),
     pdfId ? getGalleryFile(userId, "pdf", pdfId) : null,
     posterId ? getGalleryFile(userId, "image", posterId) : null,
   ]);
@@ -25,11 +27,11 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="sub text-[13px] font-medium">ড্যাশবোর্ড</div>
-          <h1>স্লিপ তৈরি করুন</h1>
+          <div className="sub text-[13px] font-medium">{t.home.eyebrow}</div>
+          <h1>{t.home.title}</h1>
         </div>
         <Link href="/generated" className="text-[14px] font-semibold">
-          আগের সব তৈরি পিডিএফ →
+          {t.home.allPdfs}
         </Link>
       </div>
       <CurrentGeneration digits={digits} />

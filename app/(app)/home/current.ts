@@ -7,7 +7,10 @@
 
 export type CurrentMade = {
   documentId: string;
+  /** As it was shown when made; `place` + `gender` rebuild it in today's language. */
   title: string;
+  place?: string;
+  gender?: "male" | "female";
   centerName: string;
   wardNo: number | null;
   voters: number | null;

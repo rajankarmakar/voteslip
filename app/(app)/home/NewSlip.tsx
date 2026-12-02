@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MAX_PDF_BYTES, sniff } from "@/lib/files";
-import { GENDER_LABEL } from "@/lib/labels";
+import { useT } from "@/lib/i18n/client";
 import { fmtNumber } from "@/lib/text";
 import { DEFAULT_LIST_PLACE, SLIP_LIMITS, type SlipText } from "@/lib/validation/slip";
 import type { GalleryItem } from "@/lib/data/files";
@@ -13,7 +13,7 @@ import { FilePicker } from "./FilePicker";
 import { scanError, scanList, type ScanProgress } from "./scan";
 import { SlipPreview } from "./SlipPreview";
 import { WardInput, wardValue } from "./WardInput";
-import { listFromFile, preparePoster, uploadError, uploadListPdf, uploadPoster, type NewListResult } from "./upload";
+import { listFromFile, preparePoster, problemText, uploadError, uploadListPdf, uploadPoster, type NewListResult } from "./upload";
 
 type Scan =
   | { k: "idle" }
@@ -22,11 +22,6 @@ type Scan =
   | { k: "ok"; found: number; expected: number | null }
   | { k: "failed"; problem: string | null }
   | { k: "error"; message: string };
-
-const ACTION_ERRORS: Record<string, string> = {
-  rate_limited: "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।",
-  invalid_request: "তথ্য সঠিক নয়। আবার দেখুন।",
-};
 
 const input = "in";
 
@@ -52,6 +47,7 @@ export function NewSlip({
   preset?: { pdf: GalleryItem | null; poster: GalleryItem | null };
 }) {
   const router = useRouter();
+  const t = useT();
   const formRef = useRef<HTMLElement>(null);
   const presetDone = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -100,8 +96,8 @@ export function NewSlip({
     setFileError(null);
     setMessage(null);
     if (!f || working) return;
-    if (f.size > MAX_PDF_BYTES) return setFileError("ফাইল ২৫ MB-এর বেশি।");
-    if (sniff(new Uint8Array(await f.slice(0, 8).arrayBuffer())) !== "pdf") return setFileError("এটি পিডিএফ ফাইল নয়।");
+    if (f.size > MAX_PDF_BYTES) return setFileError(t.newSlip.tooBig);
+    if (sniff(new Uint8Array(await f.slice(0, 8).arrayBuffer())) !== "pdf") return setFileError(t.newSlip.notPdf);
     await start(f.name, () => uploadListPdf(f, gender, (pct) => setScan({ k: "uploading", pct })));
   }
 
@@ -111,7 +107,7 @@ export function NewSlip({
     setFileError(null);
     setMessage(null);
     if (working) return;
-    await start(item.fileName ?? "ভোটার তালিকা", () => listFromFile(item.id, gender, item.fileName));
+    await start(item.fileName ?? t.picker.fallbackPdf, () => listFromFile(item.id, gender, item.fileName));
   }
 
   async function start(name: string, makeList: () => Promise<NewListResult>) {
@@ -131,7 +127,7 @@ export function NewSlip({
       }
     } catch (e) {
       unqueue();
-      return setScan({ k: "error", message: uploadError(e) });
+      return setScan({ k: "error", message: uploadError(e, t) });
     }
     try {
       const r = await scanList(id, ocrLang, setScan, () => stopRef.current);
@@ -139,7 +135,7 @@ export function NewSlip({
       setScan(r.passed ? { k: "ok", found: r.found, expected: r.expected } : { k: "failed", problem: r.problem });
       if (r.passed && queuedRef.current) return makeRef.current(id, r.found);
     } catch (e) {
-      setScan({ k: "error", message: scanError(e) });
+      setScan({ k: "error", message: scanError(e, t) });
     }
     unqueue();
     router.refresh(); // the saved lists below show it too
@@ -149,7 +145,7 @@ export function NewSlip({
     setPosterError(null);
     if (!f) return;
     const r = await preparePoster(f);
-    if (!r.ok) return setPosterError(r.message);
+    if (!r.ok) return setPosterError(problemText(r.problem, t));
     dropPoster();
     setPoster({ k: "new", blob: r.blob, url: URL.createObjectURL(r.blob), name: f.name });
   }
@@ -212,7 +208,9 @@ export function NewSlip({
       fail(await requestSlipsAction(documentId));
       current.add({
         documentId,
-        title: `${areaName.trim() || fileName || "তালিকা"} — ${GENDER_LABEL[gender]}`,
+        title: t.common.listTitle(areaName.trim() || fileName || t.common.list, gender),
+        place: areaName.trim() || fileName || "",
+        gender,
         centerName: centerName.trim(),
         wardNo: wardValue(wardNo),
         voters,
@@ -220,11 +218,12 @@ export function NewSlip({
         at: Date.now(),
       });
       reset();
-      setMessage({ ok: true, text: "স্লিপ তৈরি হচ্ছে — উপরে “এখনকার তৈরি”-তে দেখুন।" });
+      setMessage({ ok: true, text: t.newSlip.started });
       router.refresh();
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
-      setMessage({ ok: false, text: ACTION_ERRORS[code] ?? uploadError(e) });
+      const known = code === "rate_limited" ? t.common.rateLimited : code === "invalid_request" ? t.common.invalid : null;
+      setMessage({ ok: false, text: known ?? uploadError(e, t) });
     } finally {
       setBusy(false);
     }
@@ -238,16 +237,13 @@ export function NewSlip({
   const status = (() => {
     switch (scan.k) {
       case "uploading":
-        return { line: scan.pct > 0 ? `আপলোড হচ্ছে… ${n(scan.pct)}%` : "প্রস্তুত হচ্ছে…", pct: scan.pct };
+        return { line: scan.pct > 0 ? t.newSlip.uploading(scan.pct) : t.newSlip.preparing, pct: scan.pct };
       case "loading":
-        return { line: scan.pct != null ? `${scan.what} ${n(scan.pct)}%` : scan.what, pct: scan.pct ?? 0 };
+        return { line: scan.pct != null ? `${t.scan[scan.what]} ${n(scan.pct)}%` : t.scan[scan.what], pct: scan.pct ?? 0 };
       case "page":
-        return { line: `পড়া হচ্ছে… পাতা ${n(scan.pageNo)} / ${n(scan.numPages)}`, pct: (scan.pageNo / scan.numPages) * 100 };
+        return { line: t.newSlip.readingPage(scan.pageNo, scan.numPages), pct: (scan.pageNo / scan.numPages) * 100 };
       case "ok":
-        return {
-          line: scan.expected != null ? `${n(scan.found)} / ${n(scan.expected)} জন ভোটার — ক্রম মিলেছে` : `${n(scan.found)} জন ভোটার — ক্রম মিলেছে`,
-          pct: 100,
-        };
+        return { line: t.newSlip.matched(scan.found, scan.expected), pct: 100 };
       default:
         return null;
     }
@@ -269,12 +265,12 @@ export function NewSlip({
     <section ref={formRef} aria-labelledby="new-h" className="card flex flex-wrap gap-7 p-6">
       <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-5">
         <h2 id="new-h" className="!mb-0 text-2xl font-bold">
-          নতুন স্লিপ
+          {t.newSlip.title}
         </h2>
 
         {/* 1. the list */}
         <div className="flex flex-col gap-2">
-          <div className="font-semibold">১. ভোটার তালিকা (পিডিএফ)</div>
+          <div className="font-semibold">{t.newSlip.step1}</div>
           {!fileName ? (
             // One dashed box: drop or pick a new PDF on the left, or reuse one on the right.
             <div
@@ -298,8 +294,8 @@ export function NewSlip({
                   <path d="M4 20h16" />
                 </svg>
                 <span className="flex flex-col">
-                  <span className="font-semibold">পিডিএফ টেনে আনুন বা বাছাই করুন</span>
-                  <span className="sub text-[13px]">একবারে একটি তালিকা</span>
+                  <span className="font-semibold">{t.newSlip.dropPdf}</span>
+                  <span className="sub text-[13px]">{t.newSlip.onePerTime}</span>
                 </span>
                 <input
                   ref={fileRef}
@@ -322,8 +318,8 @@ export function NewSlip({
                   <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
                 </svg>
                 <span className="flex flex-col">
-                  <span>আগের পিডিএফ থেকে বাছুন</span>
-                  <span className="sub text-[13px] font-normal">আবার আপলোড লাগবে না</span>
+                  <span>{t.newSlip.pickOld}</span>
+                  <span className="sub text-[13px] font-normal">{t.newSlip.noReupload}</span>
                 </span>
               </button>
             </div>
@@ -343,7 +339,7 @@ export function NewSlip({
                     <i style={{ width: `${Math.max(4, status.pct)}%` }} />
                   </span>
                 )}
-                {scan.k === "ok" && <span className="tag">প্রস্তুত</span>}
+                {scan.k === "ok" && <span className="tag">{t.common.ready}</span>}
               </div>
               {scan.k === "failed" && (
                 <div role="alert" className="flex flex-col gap-1">
@@ -352,7 +348,7 @@ export function NewSlip({
                       {l}
                     </p>
                   ))}
-                  <p className="sub text-[13px]">ভোটারের তথ্য ভুল ছাপার ঝুঁকি না নিয়ে এই তালিকার স্লিপ তৈরি বন্ধ রাখা হয়েছে। আরও পরিষ্কার পিডিএফ দিন।</p>
+                  <p className="sub text-[13px]">{t.newSlip.stopped}</p>
                 </div>
               )}
               {scan.k === "error" && (
@@ -362,16 +358,16 @@ export function NewSlip({
               )}
 
               <label className="lbl max-w-[200px]">
-                তালিকা
+                {t.common.list}
                 <select className={input} value={gender} onChange={(e) => setGender(e.target.value as "male" | "female")}>
-                  <option value="male">পুরুষ</option>
-                  <option value="female">মহিলা</option>
+                  <option value="male">{t.common.male}</option>
+                  <option value="female">{t.common.female}</option>
                 </select>
               </label>
               {(scan.k === "failed" || scan.k === "error") && (
                 <div>
                   <button type="button" className="btn o" onClick={reset}>
-                    অন্য তালিকা দিন
+                    {t.newSlip.otherList}
                   </button>
                 </div>
               )}
@@ -386,34 +382,32 @@ export function NewSlip({
 
         {/* 2. slip text: the lines are shared defaults; centre, area and ward belong to this list */}
         <div className="flex flex-col gap-3">
-          <div className="font-semibold">
-            ২. স্লিপের লেখা
-          </div>
+          <div className="font-semibold">{t.newSlip.step2}</div>
           <label className="lbl">
-            শিরোনাম (প্রথম লাইন)
+            {t.newSlip.line1}
             <input className={input} type="text" maxLength={SLIP_LIMITS.line1} value={text.slipLine1} onChange={(e) => setText({ ...text, slipLine1: e.target.value })} />
           </label>
           <label className="lbl">
-            দ্বিতীয় লাইন
+            {t.newSlip.line2}
             <input className={input} type="text" maxLength={SLIP_LIMITS.line2} value={text.slipLine2} onChange={(e) => setText({ ...text, slipLine2: e.target.value })} />
           </label>
           {/* this list's own details: typed, never read from the list, not kept as defaults */}
           <label className="lbl">
-            কেন্দ্রের নাম
+            {t.newSlip.centerName}
             <input className={input} type="text" maxLength={SLIP_LIMITS.centerName} value={centerName} onChange={(e) => setCenterName(e.target.value)} />
           </label>
           <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
             <label className="lbl">
-              ভোটার এলাকা
+              {t.newSlip.areaName}
               <input className={input} type="text" maxLength={SLIP_LIMITS.areaName} value={areaName} onChange={(e) => setAreaName(e.target.value)} />
             </label>
             <label className="lbl">
-              ওয়ার্ড
+              {t.common.ward}
               <WardInput className={input} value={wardNo} onChange={setWardNo} digits={digits} />
             </label>
           </div>
           <label className="lbl">
-            নিচের লাইন (তৈরি করেছে)
+            {t.newSlip.footer}
             <input className={input} type="text" maxLength={SLIP_LIMITS.footer} value={text.slipFooter} onChange={(e) => setText({ ...text, slipFooter: e.target.value })} />
           </label>
         </div>
@@ -421,7 +415,7 @@ export function NewSlip({
         {/* 3. poster, 4. per page */}
         <div className="flex flex-wrap items-start gap-5">
           <div className="flex flex-col gap-2">
-            <div className="font-semibold">৩. পোস্টার ছবি</div>
+            <div className="font-semibold">{t.newSlip.step3}</div>
             <button
               type="button"
               className="flex min-h-11 items-center gap-3 rounded-[10px] border border-[#c9c9c2] bg-white p-2.5 text-left"
@@ -434,17 +428,17 @@ export function NewSlip({
                 <span className="h-[58px] w-11 rounded border border-dashed border-[#8a8a84] bg-[#f1f1ec]" />
               )}
               <span className="flex flex-col">
-                <span className="font-semibold">{poster ? "নতুন ছবি দিন" : "ছবি দিন"}</span>
-                <span className="sub text-[12px]">QR কোডে এই ছবি খুলবে</span>
+                <span className="font-semibold">{poster ? t.newSlip.newPicture : t.newSlip.addPicture}</span>
+                <span className="sub text-[12px]">{t.newSlip.qrOpens}</span>
               </span>
             </button>
             <div className="flex gap-4">
               <button type="button" className="sub self-start text-[13px] underline" onClick={() => setPicker("image")}>
-                আগের ছবি থেকে বাছুন
+                {t.newSlip.pickOldPicture}
               </button>
               {poster && (
                 <button type="button" className="sub self-start text-[13px] underline" onClick={dropPoster}>
-                  ছবি সরান
+                  {t.newSlip.removePicture}
                 </button>
               )}
             </div>
@@ -466,7 +460,7 @@ export function NewSlip({
             />
           </div>
           <fieldset className="flex flex-col gap-2">
-            <legend className="pb-2 font-semibold">৪. প্রতি পাতায়</legend>
+            <legend className="pb-2 font-semibold">{t.newSlip.step4}</legend>
             <div className="flex gap-2">
               {([6, 4] as const).map((k) => (
                 <label
@@ -479,7 +473,7 @@ export function NewSlip({
                   }
                 >
                   <input type="radio" name="perPage" checked={text.perPage === k} onChange={() => setText({ ...text, perPage: k })} />
-                  {k === 6 ? "৬টি" : "৪টি"}
+                  {t.common.perPageN(k)}
                 </label>
               ))}
             </div>
@@ -494,17 +488,17 @@ export function NewSlip({
             onClick={onMake}
             disabled={busy || queued || !(scan.k === "ok" || working)}
           >
-            {busy ? "অপেক্ষা করুন…" : queued ? "পড়া শেষ হলে তৈরি হবে…" : "পিডিএফ তৈরি করুন"}
+            {busy ? t.common.wait : queued ? t.newSlip.afterReading : t.newSlip.makePdf}
           </button>
-          {!fileName && <p className="sub text-[13px]">শুধু ভোটার তালিকা দিন — বাকি সব ঘর ইচ্ছামতো।</p>}
+          {!fileName && <p className="sub text-[13px]">{t.newSlip.onlyList}</p>}
           {working && (
             <p className="sub text-[13px]" aria-live="polite">
-              {queued ? "তালিকা পড়া শেষ হলেই তৈরি শুরু হবে। এই পাতা খোলা রাখুন।" : "এখনই চাপতে পারেন — তালিকা পড়া শেষ হলেই তৈরি হবে। এই পাতা খোলা রাখুন।"}
+              {queued ? t.newSlip.queuedNote : t.newSlip.workingNote}
             </p>
           )}
           {queued && (
             <button type="button" className="sub self-start text-[13px] underline" onClick={unqueue}>
-              বাতিল করুন
+              {t.common.cancel}
             </button>
           )}
           {message && (
@@ -516,7 +510,7 @@ export function NewSlip({
       </div>
 
       <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-2.5">
-        <div className="sub text-[14px] font-semibold">নমুনা</div>
+        <div className="sub text-[14px] font-semibold">{t.common.sample}</div>
         <div className="max-w-full overflow-hidden">
           <SlipPreview
             text={{
@@ -531,7 +525,7 @@ export function NewSlip({
             digits={digits}
           />
         </div>
-        <p className="sub max-w-[448px] text-[13px]">তালিকা পড়া শেষ হলেই সব ভোটার ছাপা হবে — আলাদা যাচাই বা সম্পাদনার ধাপ নেই। ভোটারের বক্স তালিকা থেকে হুবহু বসে।</p>
+        <p className="sub max-w-[448px] text-[13px]">{t.newSlip.previewNote}</p>
       </div>
       {picker && (
         <FilePicker

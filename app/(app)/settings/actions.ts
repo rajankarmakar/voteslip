@@ -9,9 +9,10 @@ import { deleteAllUserData } from "@/lib/data/account";
 import { saveProfile, setUiLang } from "@/lib/data/settings";
 import { allow } from "@/lib/ratelimit";
 import { withUser } from "@/lib/db/tenant";
-import { DELETE_ALL_CONFIRM, profileSchema, UI_LANGS } from "@/lib/validation/settings";
+import { confirmsDeleteAll, profileSchema, UI_LANGS } from "@/lib/validation/settings";
 
-export type SaveProfileState = { ok: boolean; message: string } | null;
+/** The page shows these in the user's language. */
+export type SaveProfileState = { ok: true } | { ok: false; error: "phone" | "invalid" | "rate_limited" } | null;
 
 const PROFILE_FIELDS = ["fullName", "phone", "address"] as const;
 
@@ -23,16 +24,16 @@ export async function saveProfileAction(_prev: SaveProfileState, formData: FormD
   const parsed = profileSchema.safeParse(raw);
   if (!parsed.success) {
     const phone = parsed.error.issues.some((i) => i.path[0] === "phone");
-    return { ok: false, message: phone ? "ফোন নম্বর সঠিক নয় (৬–১৫ অঙ্ক)।" : "তথ্য সঠিক নয়। আবার দেখুন।" };
+    return { ok: false, error: phone ? "phone" : "invalid" };
   }
   const ip = await ipHash();
-  if (!(await allow("settings", userId, ip))) return { ok: false, message: "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।" };
+  if (!(await allow("settings", userId, ip))) return { ok: false, error: "rate_limited" };
   await withUser(userId, async (tx) => {
     await saveProfile(tx, userId, parsed.data);
     await audit(tx, userId, "profile.update", "user_settings", undefined, ip);
   });
   revalidatePath("/settings");
-  return { ok: true, message: "সংরক্ষিত হয়েছে" };
+  return { ok: true };
 }
 
 /** The language card: saved at once; the whole app follows it. */
@@ -50,20 +51,18 @@ export async function setLanguageAction(raw: unknown): Promise<{ ok: boolean }> 
   return { ok: true };
 }
 
-export type DeleteAllState = { message: string } | null;
+export type DeleteAllState = { error: "confirm" | "rate_limited" | "failed" } | null;
 
 /** "Delete all my data" (spec §8, §15 #16): every row and stored file. The Clerk account stays. */
 export async function deleteAllDataAction(_prev: DeleteAllState, formData: FormData): Promise<DeleteAllState> {
   const userId = await requireUser();
-  if (String(formData.get("confirm") ?? "").normalize("NFC").trim() !== DELETE_ALL_CONFIRM) {
-    return { message: `নিশ্চিত করতে ঠিক "${DELETE_ALL_CONFIRM}" লিখুন।` };
-  }
+  if (!confirmsDeleteAll(String(formData.get("confirm") ?? ""))) return { error: "confirm" };
   const ip = await ipHash();
-  if (!(await allow("settings", userId, ip))) return { message: "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।" };
+  if (!(await allow("settings", userId, ip))) return { error: "rate_limited" };
   try {
     await deleteAllUserData(userId, ip);
   } catch {
-    return { message: "সব মোছা যায়নি। আবার চেষ্টা করুন।" };
+    return { error: "failed" };
   }
   revalidatePath("/", "layout");
   redirect("/");

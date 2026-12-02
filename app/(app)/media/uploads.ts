@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { uploadToGallery } from "../home/upload";
+import { uploadToGallery, type UploadProblem } from "../home/upload";
 
 // The media page's upload queue: files from the "আপলোড করুন" button or dropped on the page go
 // into the gallery one at a time (no list is made). The button and the drop zone both feed it;
@@ -12,7 +12,7 @@ export type UploadItem = {
   name: string;
   status: "waiting" | "uploading" | "done" | "reused" | "failed" | "cancelled";
   pct: number;
-  message?: string;
+  problem?: UploadProblem;
 };
 
 export type UploadState = { items: UploadItem[]; busy: boolean; /** Bumped when a file lands. */ landed: number };
@@ -46,7 +46,7 @@ async function run() {
       if (r.ok) {
         update(next.id, { status: r.reused ? "reused" : "done", pct: 100 });
         set({ landed: state.landed + 1 });
-      } else update(next.id, { status: "failed", message: r.message });
+      } else update(next.id, { status: "failed", problem: r.problem });
     } catch {
       update(next.id, { status: "cancelled" });
     }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useT } from "@/lib/i18n/client";
 import { fmtDigits } from "@/lib/text";
 
 const SEARCH_DELAY_MS = 350;
@@ -12,6 +13,7 @@ const SEARCH_DELAY_MS = 350;
  */
 export function ListToolbar({ wards, digits }: { wards: number[]; digits: "bn" | "en" }) {
   const router = useRouter();
+  const t = useT();
   const pathname = usePathname();
   const params = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
@@ -52,7 +54,7 @@ export function ListToolbar({ wards, digits }: { wards: number[]; digits: "bn" |
   return (
     <div className="flex flex-wrap items-center gap-2.5">
       <label className="relative block flex-[1_1_280px]">
-        <span className="sr-only">খুঁজুন</span>
+        <span className="sr-only">{t.common.search}</span>
         <svg
           className="absolute left-3 top-[13px]"
           width="18"
@@ -70,7 +72,7 @@ export function ListToolbar({ wards, digits }: { wards: number[]; digits: "bn" |
         <input
           className="in !mt-0 pl-[38px]"
           type="search"
-          placeholder="এলাকা, কেন্দ্র বা ফাইলের নাম…"
+          placeholder={t.generated.searchPlaceholder}
           value={q}
           maxLength={80}
           onChange={(e) => {
@@ -79,14 +81,14 @@ export function ListToolbar({ wards, digits }: { wards: number[]; digits: "bn" |
           }}
         />
       </label>
-      {select("gender", "তালিকা", [["", "সব"], ["male", "পুরুষ"], ["female", "মহিলা"]], "min-w-[120px]")}
+      {select("gender", t.common.list, [["", t.common.all], ["male", t.common.male], ["female", t.common.female]], "min-w-[120px]")}
       {select(
         "ward",
-        "ওয়ার্ড",
-        [["", "সব"], ...wards.map((w): [string, string] => [String(w), fmtDigits(String(w).padStart(2, "0"), digits)])],
+        t.common.ward,
+        [["", t.common.all], ...wards.map((w): [string, string] => [String(w), fmtDigits(String(w).padStart(2, "0"), digits)])],
         "min-w-[110px]",
       )}
-      {select("since", "সময়", [["", "যেকোনো সময়"], ["today", "আজ"], ["7d", "গত ৭ দিন"], ["30d", "গত ৩০ দিন"]], "min-w-[150px]")}
+      {select("since", t.generated.time, [["", t.generated.anyTime], ["today", t.generated.today], ["7d", t.generated.last7], ["30d", t.generated.last30]], "min-w-[150px]")}
     </div>
   );
 }

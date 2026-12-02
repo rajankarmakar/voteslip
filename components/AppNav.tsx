@@ -3,17 +3,19 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { useT } from "@/lib/i18n/client";
+import type { Dict } from "@/lib/i18n";
 
 // Sidebar menu (approved design: artifact 3Dcy6v6yeqGXJzkKeNAMaJ).
 
-type Item = { href: string; label: string; icon: ReactNode };
+type Item = { href: string; label: keyof Dict["nav"]; icon: ReactNode };
 
 const svg = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
 const MAIN: Item[] = [
   {
     href: "/",
-    label: "ড্যাশবোর্ড",
+    label: "dashboard",
     icon: (
       <svg {...svg}>
         <rect x="3" y="3" width="7" height="9" rx="1.5" />
@@ -25,7 +27,7 @@ const MAIN: Item[] = [
   },
   {
     href: "/media",
-    label: "মিডিয়া",
+    label: "media",
     icon: (
       <svg {...svg}>
         <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -36,7 +38,7 @@ const MAIN: Item[] = [
   },
   {
     href: "/generated",
-    label: "তৈরি পিডিএফ",
+    label: "generated",
     icon: (
       <svg {...svg}>
         <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
@@ -49,7 +51,7 @@ const MAIN: Item[] = [
 
 const SETTINGS: Item = {
   href: "/settings",
-  label: "সেটিংস",
+  label: "settings",
   icon: (
     <svg {...svg}>
       <circle cx="12" cy="12" r="3" />
@@ -63,6 +65,7 @@ function isActive(pathname: string, href: string) {
 }
 
 function NavLink({ item, pathname }: { item: Item; pathname: string }) {
+  const t = useT();
   const on = isActive(pathname, item.href);
   return (
     <Link
@@ -73,7 +76,7 @@ function NavLink({ item, pathname }: { item: Item; pathname: string }) {
       }`}
     >
       {item.icon}
-      {item.label}
+      {t.nav[item.label]}
     </Link>
   );
 }
@@ -81,9 +84,10 @@ function NavLink({ item, pathname }: { item: Item; pathname: string }) {
 /** The menu links: a column in the sidebar, a scrolling row on a phone. */
 export function AppNav({ account }: { account: ReactNode }) {
   const pathname = usePathname();
+  const t = useT();
   return (
     <>
-      <nav aria-label="প্রধান মেনু" className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
+      <nav aria-label={t.common.mainMenu} className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
         {MAIN.map((item) => (
           <NavLink key={item.href} item={item} pathname={pathname} />
         ))}

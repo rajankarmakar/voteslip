@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireUserOrNotFound } from "@/lib/auth";
 import { listMedia } from "@/lib/data/files";
-import { getSettings } from "@/lib/data/settings";
+import { getUi } from "@/lib/i18n/server";
 import { parsePaging } from "@/lib/pagination";
 import { fmtBytes, fmtNumber } from "@/lib/text";
 import { parseMediaFilters } from "@/lib/validation/media";
@@ -14,9 +14,9 @@ import { UploadButton } from "./MediaUpload";
 // here too (button, or dropped anywhere on the page): they go into the gallery, no list is made.
 
 const TABS = [
-  { t: null, label: "সব" },
-  { t: "pdf", label: "পিডিএফ" },
-  { t: "image", label: "ছবি" },
+  { t: null, label: "all" },
+  { t: "pdf", label: "pdf" },
+  { t: "image", label: "image" },
 ] as const;
 
 const uploadedOn = (d: Date, digits: "bn" | "en") =>
@@ -27,7 +27,7 @@ export default async function MediaPage({ searchParams }: PageProps<"/media">) {
   const params = await searchParams;
   const paging = parsePaging(params);
   const f = parseMediaFilters(params);
-  const [{ digits }, media] = await Promise.all([getSettings(userId), listMedia(userId, paging, f)]);
+  const [{ digits, t }, media] = await Promise.all([getUi(userId), listMedia(userId, paging, f)]);
   const n = (v: number) => fmtNumber(v, digits);
 
   // A tab keeps the search and order; it starts again at page 1.
@@ -43,25 +43,26 @@ export default async function MediaPage({ searchParams }: PageProps<"/media">) {
   };
 
   const rows: MediaRow[] = media.rows.map(({ createdAt, ...r }) => ({ ...r, date: uploadedOn(createdAt, digits), size: fmtBytes(r.sizeBytes, digits) }));
-  const empty = f.q ? `“${f.q}” নামে কোনো ফাইল পাওয়া যায়নি।` : "এখনো কোনো ফাইল নেই। ভোটার তালিকার পিডিএফ বা পোস্টার ছবি আপলোড করুন।";
+  const empty = f.q ? t.media.noMatch(f.q) : t.media.empty;
+  const tabLabel = { all: t.common.all, pdf: t.media.tabPdf, image: t.media.tabImage };
 
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1>মিডিয়া</h1>
-          <p className="sub">ভোটার তালিকার পিডিএফ ও পোস্টার ছবি — একবার আপলোড, বারবার ব্যবহার</p>
+          <h1>{t.media.title}</h1>
+          <p className="sub">{t.media.sub}</p>
         </div>
         <UploadButton />
       </div>
 
       <div className="flex flex-col gap-4">
-        <nav aria-label="ফাইলের ধরন" className="flex gap-6 border-b border-[var(--color-border)]">
+        <nav aria-label={t.media.kinds} className="flex gap-6 border-b border-[var(--color-border)]">
           {TABS.map((tab) => {
             const on = (f.t ?? null) === tab.t;
             return (
               <Link key={tab.label} href={tabHref(tab.t)} scroll={false} aria-current={on ? "true" : undefined} className="tab">
-                {tab.label}
+                {tabLabel[tab.label]}
                 <span className="font-normal text-[var(--color-muted)]">({n(media.counts[tab.t ?? "all"])})</span>
               </Link>
             );

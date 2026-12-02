@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { UserButton } from "@clerk/nextjs";
 import { AppNav } from "@/components/AppNav";
+import { I18nProvider } from "@/lib/i18n/client";
+import { getUi } from "@/lib/i18n/server";
 
 // Signed-in shell: left sidebar over the page (approved design: artifact 3Dcy6v6yeqGXJzkKeNAMaJ);
 // on a phone the sidebar becomes a top bar. Each page and Server Action still calls
@@ -10,7 +12,9 @@ import { AppNav } from "@/components/AppNav";
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
+  const { lang, digits, t } = await getUi(userId);
   return (
+    <I18nProvider lang={lang} digits={digits}>
     <div className="flex min-h-screen flex-col md:flex-row">
       <aside className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--color-border)] bg-white px-3.5 py-3 md:w-60 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:gap-6 md:border-b-0 md:border-r md:py-5">
         <Link href="/" className="flex items-center gap-2.5 px-2 py-1 text-[var(--color-ink)] no-underline">
@@ -20,13 +24,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
               <path d="M8 8h8M8 12h8M8 16h5" />
             </svg>
           </span>
-          <span className="text-[19px] font-bold">ভোটার স্লিপ</span>
+          <span className="text-[19px] font-bold">{t.common.brand}</span>
         </Link>
         <AppNav
           account={
             <span className="flex items-center gap-2.5">
               <UserButton />
-              <span className="hidden text-[14px] text-[var(--color-muted)] md:inline">আপনার অ্যাকাউন্ট</span>
+              <span className="hidden text-[14px] text-[var(--color-muted)] md:inline">{t.common.account}</span>
             </span>
           }
         />
@@ -35,5 +39,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6">{children}</div>
       </main>
     </div>
+    </I18nProvider>
   );
 }
