@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { MAX_PAGE_SIZE, PAGE_SIZES, pageCount, pageWindow } from "@/lib/pagination";
+import { makeT } from "@/lib/i18n";
+import { useLang } from "@/lib/i18n/client";
 import { fmtNumber, toAsciiDigits } from "@/lib/text";
 
 /**
@@ -16,15 +18,16 @@ export function Pagination({
   page,
   size,
   digits,
-  label = "টি",
+  label = "items",
 }: {
   total: number;
   page: number;
   size: number;
   digits: "bn" | "en";
-  /** Counter word after the total, e.g. "টি তালিকা". */
-  label?: string;
+  /** What is counted: the word after the total. */
+  label?: "items" | "lists" | "files";
 }) {
+  const t = makeT(useLang().lang, digits); // the bar's own digit style
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -62,18 +65,18 @@ export function Pagination({
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
       <p className="sub text-[14px]" aria-live="polite">
-        মোট {n(total)} {label} · {n(from)}–{n(to)} দেখানো হচ্ছে
+        {t.pager.shown(total, t.pager[label], from, to)}
       </p>
 
       {pages > 1 && (
-        <nav aria-label="পাতা" className="flex flex-wrap items-center gap-1">
+        <nav aria-label={t.pager.pages} className="flex flex-wrap items-center gap-1">
           {page > 1 ? (
-            <Link className="pg" href={href({ page: page - 1 })} scroll={false} aria-label="আগের পাতা">
-              ‹ আগের
+            <Link className="pg" href={href({ page: page - 1 })} scroll={false} aria-label={t.pager.prevLabel}>
+              {t.pager.prev}
             </Link>
           ) : (
             <span className="pg off" aria-hidden>
-              ‹ আগের
+              {t.pager.prev}
             </span>
           )}
           {pageWindow(page, pages).map((p, i) =>
@@ -88,19 +91,19 @@ export function Pagination({
                 href={href({ page: p })}
                 scroll={false}
                 aria-current={p === page ? "page" : undefined}
-                aria-label={`পাতা ${n(p)}`}
+                aria-label={t.pager.page(p)}
               >
                 {n(p)}
               </Link>
             ),
           )}
           {page < pages ? (
-            <Link className="pg" href={href({ page: page + 1 })} scroll={false} aria-label="পরের পাতা">
-              পরের ›
+            <Link className="pg" href={href({ page: page + 1 })} scroll={false} aria-label={t.pager.nextLabel}>
+              {t.pager.next}
             </Link>
           ) : (
             <span className="pg off" aria-hidden>
-              পরের ›
+              {t.pager.next}
             </span>
           )}
         </nav>
@@ -108,7 +111,7 @@ export function Pagination({
 
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2 text-[14px]">
-          প্রতি পাতায়
+          {t.common.perPage}
           <select
             className="in !mt-0 !w-auto !min-h-9 !py-1"
             value={custom ? "custom" : String(size)}
@@ -128,7 +131,7 @@ export function Pagination({
                 {n(s)}
               </option>
             ))}
-            <option value="custom">কাস্টম</option>
+            <option value="custom">{t.pager.custom}</option>
           </select>
         </label>
         {custom && (
@@ -142,18 +145,18 @@ export function Pagination({
             <input
               className="in !mt-0 !w-20 !min-h-9 !py-1"
               inputMode="numeric"
-              aria-label={`প্রতি পাতায় কতটি (১–${n(MAX_PAGE_SIZE)})`}
+              aria-label={t.pager.customLabel(MAX_PAGE_SIZE)}
               aria-invalid={customError || undefined}
               value={customValue}
               onChange={(e) => setCustomValue(e.target.value)}
               maxLength={4}
             />
             <button type="submit" className="btn o !min-h-9 !py-1">
-              ঠিক আছে
+              {t.pager.ok}
             </button>
             {customError && (
               <span role="alert" className="text-[13px] text-red-700">
-                ১–{n(MAX_PAGE_SIZE)} এর মধ্যে দিন
+                {t.pager.customError(MAX_PAGE_SIZE)}
               </span>
             )}
           </form>

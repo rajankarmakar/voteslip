@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useLang, useT } from "@/lib/i18n/client";
 import { fmtNumber } from "@/lib/text";
+import { problemText } from "../home/upload";
 import { cancelUploads, clearUploads, queueUploads, useUploads } from "./uploads";
 
 const ACCEPT = "application/pdf,.pdf,image/jpeg,image/png,image/webp";
@@ -16,12 +18,13 @@ function UpIcon({ size = 18 }: { size?: number }) {
 
 /** "আপলোড করুন": pick one or more PDFs or images. */
 export function UploadButton() {
+  const t = useT();
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
       <button type="button" className="btn gap-2" onClick={() => input.current?.click()}>
         <UpIcon />
-        আপলোড করুন
+        {t.media.upload}
       </button>
       <input
         ref={input}
@@ -93,28 +96,26 @@ export function useFileDrop(): Dragging | null {
 }
 
 /** The tinted "drop here" cover over the files box. */
-export function DropOverlay({ drag, digits }: { drag: Dragging; digits: "bn" | "en" }) {
-  const n = (v: number) => fmtNumber(v, digits);
-  const parts = [drag.pdf > 0 && `${n(drag.pdf)}টি পিডিএফ`, drag.image > 0 && `${n(drag.image)}টি ছবি`].filter(Boolean).join(", ");
+export function DropOverlay({ drag }: { drag: Dragging }) {
+  const t = useT();
   return (
     <div className="pointer-events-none absolute inset-[-2px] z-20 flex flex-col items-center justify-center gap-2.5 rounded-[14px] border-2 border-dashed border-[var(--color-primary)] bg-[rgba(227,241,234,.93)] text-center">
       <span className="inline-flex h-[72px] w-[72px] items-center justify-center rounded-full bg-[var(--color-primary)] text-white">
         <UpIcon size={34} />
       </span>
-      <div className="text-[22px] font-bold text-[#0b5a41]">ছেড়ে দিন — আপলোড শুরু হবে</div>
+      <div className="text-[22px] font-bold text-[#0b5a41]">{t.media.dropNow}</div>
       {drag.count > 0 && (
-        <div className="text-[14px] text-[#3b4a42]">
-          {n(drag.count)}টি ফাইল{parts && ` · ${parts}`}
-        </div>
+        <div className="text-[14px] text-[#3b4a42]">{t.media.dragging(drag.count, drag.pdf, drag.image)}</div>
       )}
     </div>
   );
 }
 
 /** Progress while files go up, then a short summary (with any file that failed, and why). */
-export function UploadStrip({ digits }: { digits: "bn" | "en" }) {
+export function UploadStrip() {
+  const t = useT();
+  const { digits } = useLang();
   const { items, busy } = useUploads();
-  const n = (v: number) => fmtNumber(v, digits);
 
   // Leaving mid-upload loses the rest: ask first.
   useEffect(() => {
@@ -139,12 +140,12 @@ export function UploadStrip({ digits }: { digits: "bn" | "en" }) {
         <span className="text-[var(--color-primary)]">
           <UpIcon size={20} />
         </span>
-        <span className="text-[14px] font-semibold">{n(left)}টি ফাইল আপলোড হচ্ছে</span>
-        <span className="min-w-0 flex-[1_1_200px] truncate text-[13px] text-[var(--color-muted)]">{current ? `${current.name} · ${n(pct)}%` : "শুরু হচ্ছে…"}</span>
-        <span role="progressbar" aria-label="আপলোড" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-2 w-40 overflow-hidden rounded bg-[var(--color-primary-tint)]">
+        <span className="text-[14px] font-semibold">{t.media.uploadingN(left)}</span>
+        <span className="min-w-0 flex-[1_1_200px] truncate text-[13px] text-[var(--color-muted)]">{current ? `${current.name} · ${fmtNumber(pct, digits)}%` : t.media.starting}</span>
+        <span role="progressbar" aria-label={t.media.progress} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-2 w-40 overflow-hidden rounded bg-[var(--color-primary-tint)]">
           <i className="block h-2 bg-[var(--color-primary)] transition-[width]" style={{ width: `${pct}%` }} />
         </span>
-        <button type="button" className="ib" aria-label="আপলোড বাতিল" onClick={cancelUploads}>
+        <button type="button" className="ib" aria-label={t.media.cancelUpload} onClick={cancelUploads}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
@@ -154,10 +155,10 @@ export function UploadStrip({ digits }: { digits: "bn" | "en" }) {
   }
 
   const summary = [
-    done > 0 && `${n(done)}টি ফাইল আপলোড হয়েছে`,
-    reused > 0 && `${n(reused)}টি আগে থেকেই ছিল`,
-    failed.length > 0 && `${n(failed.length)}টি হয়নি`,
-    cancelled > 0 && `${n(cancelled)}টি বাতিল`,
+    done > 0 && t.media.uploaded(done),
+    reused > 0 && t.media.alreadyHad(reused),
+    failed.length > 0 && t.media.notUploaded(failed.length),
+    cancelled > 0 && t.media.cancelled(cancelled),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -165,7 +166,7 @@ export function UploadStrip({ digits }: { digits: "bn" | "en" }) {
     <div role="status" className={`flex flex-col gap-1 rounded-[10px] px-3.5 py-2.5 ${failed.length ? "bg-[var(--color-warning-bg)]" : "bg-[var(--color-primary-tint)]"}`}>
       <div className="flex items-center gap-3">
         <span className="flex-1 text-[14px] font-semibold">{summary}</span>
-        <button type="button" className="ib" aria-label="বন্ধ করুন" onClick={clearUploads}>
+        <button type="button" className="ib" aria-label={t.common.close} onClick={clearUploads}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
@@ -175,7 +176,7 @@ export function UploadStrip({ digits }: { digits: "bn" | "en" }) {
         <ul className="text-[13px] text-[#8a4107]">
           {failed.map((x) => (
             <li key={x.id}>
-              {x.name}: {x.message}
+              {x.name}: {x.problem && problemText(x.problem, t)}
             </li>
           ))}
         </ul>

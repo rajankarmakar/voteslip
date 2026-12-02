@@ -1,6 +1,7 @@
 import { currentUser } from "@clerk/nextjs/server";
 import { requireUserOrNotFound } from "@/lib/auth";
 import { getProfile } from "@/lib/data/settings";
+import { getUi } from "@/lib/i18n/server";
 import { DeleteAllData } from "./DeleteAllData";
 import { LanguagePicker } from "./LanguagePicker";
 import { ProfileForm } from "./ProfileForm";
@@ -10,13 +11,13 @@ import { ProfileForm } from "./ProfileForm";
 // keep their saved values and defaults but are no longer shown.
 export default async function SettingsPage() {
   const userId = await requireUserOrNotFound();
-  const [{ uiLang, ...profile }, user] = await Promise.all([getProfile(userId), currentUser()]);
+  const [{ uiLang, ...profile }, user, { t }] = await Promise.all([getProfile(userId), currentUser(), getUi(userId)]);
   const email = user?.primaryEmailAddress?.emailAddress ?? user?.emailAddresses[0]?.emailAddress ?? null;
   return (
     <div className="flex max-w-[760px] flex-col gap-5">
       <div>
-        <h1>সেটিংস</h1>
-        <p className="sub">প্রোফাইল, ভাষা ও আপনার ডেটা</p>
+        <h1>{t.settings.title}</h1>
+        <p className="sub">{t.settings.sub}</p>
       </div>
       <ProfileForm initial={profile} email={email} />
       <LanguagePicker initial={uiLang} />

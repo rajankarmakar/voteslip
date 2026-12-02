@@ -24,7 +24,7 @@ const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((m) =>
 
 describe("Pagination", () => {
   test("count line, numbered pages, current page marked, other params kept", () => {
-    const html = renderToStaticMarkup(<Pagination total={95} page={3} size={10} digits="bn" label="টি তালিকা" />);
+    const html = renderToStaticMarkup(<Pagination total={95} page={3} size={10} digits="bn" label="lists" />);
     expect(html).toContain("মোট ৯৫ টি তালিকা · ২১–৩০ দেখানো হচ্ছে");
     expect(html).toContain('aria-current="page"');
     const links = hrefs(html);

@@ -25,8 +25,14 @@ export const DEFAULT_SETTINGS: SettingsInput = {
   ...DEFAULT_SLIP_TEXT,
 };
 
-/** Typed confirmation the user must enter before "delete all my data". */
-export const DELETE_ALL_CONFIRM = "সব মুছুন";
+/** Typed confirmation the user must enter before "delete all my data", in the app's language. */
+export const DELETE_ALL_CONFIRM = { bn: "সব মুছুন", en: "delete all" } as const;
+
+/** Either language's word confirms (case and spacing ignored for English). */
+export const confirmsDeleteAll = (typed: string) => {
+  const s = typed.normalize("NFC").trim();
+  return s === DELETE_ALL_CONFIRM.bn || s.toLowerCase().replace(/\s+/g, " ") === DELETE_ALL_CONFIRM.en;
+};
 
 export const UI_LANGS = ["bn", "en"] as const;
 export type UiLang = (typeof UI_LANGS)[number];
