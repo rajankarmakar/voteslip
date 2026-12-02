@@ -122,7 +122,7 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     expect(await r2.headObject(oldKey)).not.toBeNull();
 
     await lists.updateListDetails(A, id, { ...details, slipFooter: "অন্য লেখা" });
-    expect(await slips.getSlipJob(A, id)).toEqual({ state: "stale" });
+    expect(await slips.getSlipJob(A, id)).toEqual({ state: "stale", reason: "text" });
     expect(await slips.slipDownloads(A, id)).toBeNull(); // never hand out a PDF with old text
 
     expect(await slips.requestSlips(A, id)).toMatchObject({ state: "queued" });
@@ -195,6 +195,44 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     const docs = await import("@/lib/data/documents");
     expect(await docs.deleteDocument(A, id)).toBe(true);
     expect(await r2.headObject(key)).toBeNull();
+  });
+
+  test("the home table: statuses of many lists at once; a changed poster says so", async () => {
+    const ready = await scannedList(A, 6);
+    const fresh = await scannedList(A, 6);
+    await slips.requestSlips(A, ready);
+    await drain();
+    // the poster changes: the stale reason is "poster" (no real upload needed for the check)
+    await tenant.withUser(A, (tx) =>
+      tx.update(s.voterDocuments).set({ posterKey: `u/${A}/poster/test` }).where(drizzle.eq(s.voterDocuments.id, ready)),
+    );
+    const unknown = "00000000-0000-4000-8000-000000000000";
+    const all = await slips.getSlipJobs(A, [ready, fresh, unknown]);
+    expect(all[ready]).toEqual({ state: "stale", reason: "poster" });
+    expect(all[fresh]).toEqual({ state: "none" });
+    expect(all[unknown]).toEqual({ state: "unavailable" });
+    expect(await slips.getSlipJobs(B, [ready])).toEqual({ [ready]: { state: "unavailable" } });
+    await tenant.withUser(A, (tx) =>
+      tx.update(s.voterDocuments).set({ posterKey: null }).where(drizzle.eq(s.voterDocuments.id, ready)),
+    );
+  });
+
+  test("home rows: own lists only, newest first, with voter counts and gender", async () => {
+    const id = await scannedList(A, 7);
+    await lists.updateListDetails(A, id, { ...details, gender: "female" });
+    const { rows, total } = await lists.listHomeRows(A, { page: 1, size: 100 });
+    expect(rows[0]).toMatchObject({ id, voterCount: 7, gender: "female", centerName: details.centerName, perPage: 6, status: "ocr_done" });
+    expect(total).toBe(rows.length);
+    expect((await lists.listHomeRows(B, { page: 1, size: 10 })).rows.map((r) => r.id)).not.toContain(id);
+  });
+
+  test("the home form's slip text becomes the next list's default, other settings kept", async () => {
+    const settings = await import("@/lib/data/settings");
+    await settings.updateSlipDefaults(B, { slipLine1: "এক", slipLine2: "দুই", slipFooter: "তিন", perPage: 4 });
+    const now = await settings.getSettings(B);
+    expect(now).toMatchObject({ slipLine1: "এক", slipLine2: "দুই", slipFooter: "তিন", perPage: 4, retentionDays: 90 });
+    await settings.updateSlipDefaults(B, { slipLine1: "চার", slipLine2: "", slipFooter: "", perPage: 6 });
+    expect(await settings.getSettings(B)).toMatchObject({ slipLine1: "চার", perPage: 6, digits: now.digits });
   });
 
   async function partKeys(user: string, documentId: string): Promise<string[]> {

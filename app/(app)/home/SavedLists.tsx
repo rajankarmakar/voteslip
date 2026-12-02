@@ -1,0 +1,326 @@
+"use client";
+
+import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { Pagination } from "@/components/Pagination";
+import type { HomeRow } from "@/lib/data/lists";
+import type { SlipDownload, SlipJobView } from "@/lib/data/slips";
+import { GENDER_LABEL } from "@/lib/labels";
+import { fmtDigits, fmtNumber } from "@/lib/text";
+import { deleteListAction, requestSlipsAction, slipDownloadsAction, slipJobsAction } from "../actions";
+import { ListEditor } from "./ListEditor";
+import { scanError, scanList, scanning, type ScanProgress } from "./scan";
+
+const POLL_MS = 2_000;
+const td = "border-b border-[#efefea] p-3 align-top";
+
+type Props = {
+  rows: HomeRow[];
+  jobs: Record<string, SlipJobView>;
+  total: number;
+  page: number;
+  size: number;
+  digits: "bn" | "en";
+  ocrLang: "ben" | "ben+eng";
+};
+
+/** "সংরক্ষিত তালিকা": every list, its slip PDF's state, and what can be done with it. */
+export function SavedLists(p: Props) {
+  const router = useRouter();
+  const [jobs, setJobs] = useState(p.jobs);
+  const [editing, setEditing] = useState<string | null>(null);
+  const n = (v: number) => fmtNumber(v, p.digits);
+
+  // New server data (router.refresh) replaces the polled state.
+  const [seen, setSeen] = useState(p.jobs);
+  if (seen !== p.jobs) {
+    setSeen(p.jobs);
+    setJobs(p.jobs);
+  }
+
+  // Poll while any list on screen is being made.
+  const queued = Object.entries(jobs)
+    .filter(([, j]) => j.state === "queued")
+    .map(([id]) => id);
+  const key = queued.join(",");
+  useEffect(() => {
+    if (!key) return;
+    const t = setTimeout(async () => {
+      const next = await slipJobsAction(key.split(",")).catch(() => null);
+      setJobs((j) => ({ ...j, ...(next ?? {}) }));
+    }, POLL_MS);
+    return () => clearTimeout(t);
+  }, [key, jobs]);
+
+  if (p.total === 0) {
+    return (
+      <section aria-labelledby="saved-h" className="card flex flex-col gap-3 p-6">
+        <h2 id="saved-h" className="text-xl font-bold">
+          সংরক্ষিত তালিকা
+        </h2>
+        <p className="sub">এখনো কোনো তালিকা নেই। উপরে একটি ভোটার তালিকা দিন।</p>
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby="saved-h" className="card flex flex-col gap-3.5 p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="saved-h" className="text-xl font-bold">
+          সংরক্ষিত তালিকা
+        </h2>
+        <span className="sub text-[13px]">লেখা বা পোস্টার না বদলালে আগের পিডিএফ-ই আবার ডাউনলোড হয়</span>
+      </div>
+      <Pagination total={p.total} page={p.page} size={p.size} digits={p.digits} label="টি তালিকা" />
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] border-collapse text-[15px]">
+          <thead>
+            <tr className="sub text-left text-[13px]">
+              {["তালিকা", "ওয়ার্ড", "ভোটার", "প্রতি পাতায়", "পিডিএফ", ""].map((h, i) => (
+                <th key={i} scope="col" className="border-b border-[var(--color-border)] px-3 py-2.5 font-semibold">
+                  {h || <span className="sr-only">কাজ</span>}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {p.rows.map((r) => (
+              <Fragment key={r.id}>
+                <tr>
+                  <td className={td}>
+                    <div className="font-semibold">
+                      {r.areaName || r.fileName || "তালিকা"} — {GENDER_LABEL[r.gender]}
+                    </div>
+                    <div className="sub text-[13px]">{r.centerName || (r.areaName ? r.fileName : null) || "কেন্দ্রের নাম নেই"}</div>
+                  </td>
+                  <td className={td}>{r.wardNo ? fmtDigits(String(r.wardNo).padStart(2, "0"), p.digits) : "—"}</td>
+                  <td className={td}>{r.voterCount ? n(r.voterCount) : "—"}</td>
+                  <td className={td}>{r.perPage === 6 ? "৬টি" : "৪টি"}</td>
+                  <td className={td}>
+                    <PdfCell
+                      row={r}
+                      job={jobs[r.id] ?? { state: "unavailable" }}
+                      digits={p.digits}
+                      ocrLang={p.ocrLang}
+                      onJob={(j) => setJobs((all) => ({ ...all, [r.id]: j }))}
+                      onScanned={() => router.refresh()}
+                    />
+                  </td>
+                  <td className={td}>
+                    <RowActions
+                      id={r.id}
+                      editing={editing === r.id}
+                      onEdit={() => setEditing(editing === r.id ? null : r.id)}
+                      onDeleted={() => router.refresh()}
+                    />
+                  </td>
+                </tr>
+                {editing === r.id && (
+                  <tr>
+                    <td colSpan={6} className="border-b border-[#efefea] bg-[#fafaf8] p-4">
+                      <ListEditor documentId={r.id} digits={p.digits} onClose={() => setEditing(null)} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="sub text-[13px]">বড় তালিকা প্রতি ৫০০ পাতায় (৩,০০০ স্লিপ) একটি অংশে ভাগ হয় — প্রতিটি অংশ একবারে কাটা যায় এবং নিজের ভেতরে ক্রম ঠিক থাকে।</p>
+    </section>
+  );
+}
+
+function RowActions({ id, editing, onEdit, onDeleted }: { id: string; editing: boolean; onEdit: () => void; onDeleted: () => void }) {
+  const [busy, setBusy] = useState(false);
+  async function remove() {
+    if (!window.confirm("এই তালিকা ও এর স্লিপ পিডিএফ মুছে ফেলবেন? এটি ফেরানো যাবে না।")) return;
+    setBusy(true);
+    const r = await deleteListAction(id).catch(() => null);
+    setBusy(false);
+    if (r?.ok) onDeleted();
+    else window.alert("মুছে ফেলা যায়নি। আবার চেষ্টা করুন।");
+  }
+  return (
+    <div className="flex gap-2">
+      <button type="button" className="btn o px-3" onClick={onEdit} aria-expanded={editing}>
+        {editing ? "বন্ধ" : "বদলান"}
+      </button>
+      <button type="button" className="btn o px-3" onClick={remove} disabled={busy}>
+        মুছুন
+      </button>
+    </div>
+  );
+}
+
+const linkBtn =
+  "inline-flex min-h-11 items-center rounded-lg border border-[var(--color-primary)] bg-white px-3.5 font-semibold text-[var(--color-primary)]";
+
+function PdfCell({
+  row,
+  job,
+  digits,
+  ocrLang,
+  onJob,
+  onScanned,
+}: {
+  row: HomeRow;
+  job: SlipJobView;
+  digits: "bn" | "en";
+  ocrLang: "ben" | "ben+eng";
+  onJob: (j: SlipJobView) => void;
+  onScanned: () => void;
+}) {
+  const n = (v: number) => fmtNumber(v, digits);
+  const active = useSyncExternalStore(scanning.subscribe, scanning.get, scanning.get);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [links, setLinks] = useState<SlipDownload[] | null>(null);
+  const [scan, setScan] = useState<ScanProgress | null>(null);
+
+  async function make() {
+    setError(null);
+    setLinks(null);
+    setBusy(true);
+    const r = await requestSlipsAction(row.id).catch(() => null);
+    setBusy(false);
+    if (!r) return setError("সার্ভারে সমস্যা হয়েছে।");
+    if (!r.ok) return setError(r.error === "rate_limited" ? "অনেকবার চেষ্টা হয়েছে। পরে চেষ্টা করুন।" : "তৈরি করা যায়নি।");
+    onJob(r.job);
+  }
+
+  async function download() {
+    setError(null);
+    setBusy(true);
+    const r = await slipDownloadsAction(row.id).catch(() => null);
+    setBusy(false);
+    if (!r) return setError("ডাউনলোড লিংক তৈরি করা যায়নি।");
+    if (r.length === 1) window.location.assign(r[0].url);
+    else setLinks(r);
+  }
+
+  async function read() {
+    setError(null);
+    try {
+      await scanList(row.id, ocrLang, setScan);
+    } catch (e) {
+      setError(scanError(e));
+    } finally {
+      setScan(null);
+      onScanned();
+    }
+  }
+
+  const err = error && (
+    <p role="alert" className="text-[13px] text-red-700">
+      {error}
+    </p>
+  );
+
+  // Not readable yet: being read here, never read, or the reading stopped half way.
+  if (row.status !== "ocr_done" && row.status !== "failed") {
+    if (scan || active.has(row.id)) {
+      const line = scan?.k === "page" ? `পড়া হচ্ছে… পাতা ${n(scan.pageNo)} / ${n(scan.numPages)}` : "পড়া হচ্ছে…";
+      return <span className="sub text-[13px]" aria-live="polite">{line}</span>;
+    }
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-[13px] text-[#45453f]">পড়া হয়নি</span>
+        <button type="button" className={linkBtn} onClick={read}>
+          তালিকা পড়ুন
+        </button>
+        {err}
+      </div>
+    );
+  }
+
+  if (row.status === "failed") {
+    return (
+      <div className="flex flex-col gap-1">
+        <span className="text-[13px] font-semibold text-[#8a4b00]">তালিকা মেলেনি — স্লিপ হবে না</span>
+        {row.problem && (
+          <details className="text-[13px]">
+            <summary className="cursor-pointer">কারণ দেখুন</summary>
+            {row.problem.split("\n").filter(Boolean).map((l) => (
+              <p key={l} className="tag w mt-1">
+                {l}
+              </p>
+            ))}
+          </details>
+        )}
+        {scan ? (
+          <span className="sub text-[13px]">পড়া হচ্ছে…</span>
+        ) : (
+          <button type="button" className={`${linkBtn} self-start`} onClick={read}>
+            আবার পড়ুন
+          </button>
+        )}
+        {err}
+      </div>
+    );
+  }
+
+  switch (job.state) {
+    case "queued": {
+      const pct = job.parts ? Math.round((job.done / job.parts) * 100) : 0;
+      return (
+        <div className="flex items-center gap-3" aria-live="polite">
+          <span className="text-[13px] text-[#45453f]">তৈরি হচ্ছে {n(pct)}%</span>
+          <span className="bar w-[120px]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+            <i style={{ width: `${Math.max(4, pct)}%` }} />
+          </span>
+        </div>
+      );
+    }
+    case "done":
+      return (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-[13px] font-semibold text-[#1f6b3a]">
+              প্রস্তুত{job.parts > 1 ? ` · ${n(job.parts)}টি অংশ` : ""}
+            </span>
+            {!links && (
+              <button type="button" className={linkBtn} onClick={download} disabled={busy}>
+                ডাউনলোড
+              </button>
+            )}
+          </div>
+          {links && (
+            <ul className="flex flex-col gap-1.5">
+              {links.map((l) => (
+                <li key={l.part}>
+                  <a className={linkBtn} href={l.url} download={l.fileName}>
+                    অংশ {n(l.part + 1)} ডাউনলোড ({fmtDigits((l.sizeBytes / 1048576).toFixed(1), digits)} MB)
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {err}
+        </div>
+      );
+    case "stale":
+    case "failed":
+    case "none":
+      return (
+        <div className="flex flex-wrap items-center gap-3">
+          {job.state === "stale" && (
+            <span className="text-[13px] font-semibold text-[#8a4b00]">{job.reason === "poster" ? "পোস্টার বদলেছে" : "লেখা বদলেছে"}</span>
+          )}
+          {job.state === "failed" && <span className="text-[13px] font-semibold text-red-700">তৈরি হয়নি</span>}
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center rounded-lg bg-[var(--color-primary)] px-3.5 font-semibold text-white"
+            onClick={make}
+            disabled={busy}
+          >
+            {job.state === "none" ? "তৈরি করুন" : "আবার তৈরি করুন"}
+          </button>
+          {err}
+        </div>
+      );
+    default:
+      return <span className="sub text-[13px]">—</span>;
+  }
+}

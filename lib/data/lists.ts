@@ -1,9 +1,10 @@
 import "server-only";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, ne, sql } from "drizzle-orm";
 import { audit } from "@/lib/audit";
 import { voterDocuments } from "@/lib/db/schema";
 import { withNoTenant, withUser } from "@/lib/db/tenant";
 import { deleteObject, presignGet } from "@/lib/r2";
+import { clampPage, offsetOf, type Paging } from "@/lib/pagination";
 import type { ListDetails } from "@/lib/validation/slip";
 
 const POSTER_URL_TTL = 300;
@@ -93,4 +94,46 @@ export async function posterForCode(code: string): Promise<PublicPoster> {
   if (rows.length === 0) return { found: false };
   const key = rows[0].poster_key;
   return { found: true, posterUrl: key ? await presignGet(key, POSTER_URL_TTL) : null };
+}
+
+export type HomeRow = {
+  id: string;
+  fileName: string | null;
+  centerName: string | null;
+  areaName: string | null;
+  wardNo: number | null;
+  gender: "male" | "female";
+  perPage: 4 | 6;
+  status: (typeof voterDocuments.$inferSelect)["status"];
+  /** Why the list's check failed (status 'failed'). */
+  problem: string | null;
+  voterCount: number;
+};
+
+/** One page of the user's (fully uploaded) lists for the home table, newest first. */
+export async function listHomeRows(userId: string, paging: Paging): Promise<{ rows: HomeRow[]; total: number; page: number }> {
+  const where = and(eq(voterDocuments.ownerId, userId), ne(voterDocuments.status, "pending"));
+  return withUser(userId, async (tx) => {
+    const [{ total }] = await tx.select({ total: count() }).from(voterDocuments).where(where);
+    const p = clampPage(paging, total);
+    const rows = await tx
+      .select({
+        id: voterDocuments.id,
+        fileName: voterDocuments.fileName,
+        centerName: voterDocuments.centerName,
+        areaName: voterDocuments.areaName,
+        wardNo: voterDocuments.wardNo,
+        gender: voterDocuments.gender,
+        perPage: voterDocuments.perPage,
+        status: voterDocuments.status,
+        problem: voterDocuments.problem,
+        voterCount: sql<number>`(select count(*)::int from voters v where v.document_id = voter_documents.id)`,
+      })
+      .from(voterDocuments)
+      .where(where)
+      .orderBy(desc(voterDocuments.createdAt), desc(voterDocuments.id))
+      .limit(p.size)
+      .offset(offsetOf(p));
+    return { rows, total, page: p.page };
+  });
 }
