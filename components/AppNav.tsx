@@ -4,8 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
-// Sidebar menu (approved design: artifact 3Dcy6v6yeqGXJzkKeNAMaJ). Media joins `MAIN` when its
-// page lands; until then only pages that exist are linked.
+// Sidebar menu (approved design: artifact 3Dcy6v6yeqGXJzkKeNAMaJ).
 
 type Item = { href: string; label: string; icon: ReactNode };
 
@@ -21,6 +20,17 @@ const MAIN: Item[] = [
         <rect x="14" y="3" width="7" height="5" rx="1.5" />
         <rect x="14" y="12" width="7" height="9" rx="1.5" />
         <rect x="3" y="16" width="7" height="5" rx="1.5" />
+      </svg>
+    ),
+  },
+  {
+    href: "/media",
+    label: "মিডিয়া",
+    icon: (
+      <svg {...svg}>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <circle cx="9" cy="10" r="2" />
+        <path d="M21 16l-5-5-9 9" />
       </svg>
     ),
   },

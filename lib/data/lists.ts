@@ -110,7 +110,7 @@ export type HomeRow = {
 };
 
 /** Escape LIKE wildcards so typed text is matched literally. */
-function likeLiteral(s: string) {
+export function likeLiteral(s: string) {
   return `%${s.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
 }
 
