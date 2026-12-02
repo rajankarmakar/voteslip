@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
-// Sidebar menu (approved design: artifact 3Dcy6v6yeqGXJzkKeNAMaJ). Media and the generated-PDF
-// list join `MAIN` as their pages land; until then only pages that exist are linked.
+// Sidebar menu (approved design: artifact 3Dcy6v6yeqGXJzkKeNAMaJ). Media joins `MAIN` when its
+// page lands; until then only pages that exist are linked.
 
 type Item = { href: string; label: string; icon: ReactNode };
 
@@ -21,6 +21,17 @@ const MAIN: Item[] = [
         <rect x="14" y="3" width="7" height="5" rx="1.5" />
         <rect x="14" y="12" width="7" height="9" rx="1.5" />
         <rect x="3" y="16" width="7" height="5" rx="1.5" />
+      </svg>
+    ),
+  },
+  {
+    href: "/generated",
+    label: "তৈরি পিডিএফ",
+    icon: (
+      <svg {...svg}>
+        <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+        <path d="M14 3v6h6" />
+        <path d="M9 15l2 2 4-4" />
       </svg>
     ),
   },

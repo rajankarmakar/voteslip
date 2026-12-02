@@ -39,7 +39,7 @@ export function CurrentGeneration({ digits }: { digits: "bn" | "en" }) {
         <h2 id="cur-h" className="!mb-0 text-lg font-bold">
           এখনকার তৈরি
         </h2>
-        <span className="sub text-[13px]">শুধু এইবারের পিডিএফ — আগেরগুলো পূর্ণ তালিকায়</span>
+        <span className="sub text-[13px]">শুধু এইবারের পিডিএফ — আগেরগুলো “তৈরি পিডিএফ” মেনুতে</span>
       </div>
       {items.length === 0 ? (
         <p className="sub text-[14px]">এখনো কিছু তৈরি হয়নি। নিচে ভোটার তালিকা দিয়ে “পিডিএফ তৈরি করুন” চাপুন — এখানে অগ্রগতি দেখা যাবে।</p>

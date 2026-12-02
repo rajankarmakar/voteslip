@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { PDFDocument } from "pdf-lib";
 import { syntheticVoterList } from "../helpers/synthetic-list";
+import { parseListFilters } from "@/lib/validation/documents";
 import { uploadFile, uploadedList } from "../helpers/lists";
 
 const ready = !!(process.env.TEST_DATABASE_URL && process.env.R2_BUCKET && process.env.R2_ENDPOINT);
@@ -219,10 +220,27 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
   test("home rows: own lists only, newest first, with voter counts and gender", async () => {
     const id = await scannedList(A, 7);
     await lists.updateListDetails(A, id, { ...details, gender: "female" });
-    const { rows, total } = await lists.listHomeRows(A, { page: 1, size: 100 });
+    const { rows, total } = await lists.listSavedLists(A, { page: 1, size: 100 }, parseListFilters({}));
     expect(rows[0]).toMatchObject({ id, voterCount: 7, gender: "female", centerName: details.centerName, perPage: 6, status: "ocr_done" });
     expect(total).toBe(rows.length);
-    expect((await lists.listHomeRows(B, { page: 1, size: 10 })).rows.map((r) => r.id)).not.toContain(id);
+    expect((await lists.listSavedLists(B, { page: 1, size: 10 }, parseListFilters({}))).rows.map((r) => r.id)).not.toContain(id);
+  });
+
+  test("generated list: PDF-state filter, chip counts and sorting", async () => {
+    const view = (f: Record<string, string>) => lists.listSavedLists(A, { page: 1, size: 100 }, parseListFilters(f));
+    const small = await scannedList(A, 3);
+    const big = await scannedList(A, 9);
+    await slips.requestSlips(A, big);
+    const making = await view({ st: "making" });
+    expect(making.rows.map((r) => r.id)).toContain(big);
+    expect(making.rows.map((r) => r.id)).not.toContain(small);
+    expect((await view({ st: "none" })).rows.map((r) => r.id)).toContain(small);
+    const all = await view({});
+    expect(all.counts.all).toBe(all.total);
+    expect(all.counts.done + all.counts.making + all.counts.none + all.counts.problem).toBe(all.counts.all);
+    const byVoters = (await view({ sort: "voters", dir: "asc" })).rows.map((r) => r.voterCount);
+    expect(byVoters).toEqual([...byVoters].sort((a, b) => a - b));
+    expect((await lists.listSavedLists(B, { page: 1, size: 10 }, parseListFilters({ st: "making" }))).total).toBe(0);
   });
 
   test("the home form's slip text becomes the next list's default, other settings kept", async () => {

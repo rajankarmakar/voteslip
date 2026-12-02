@@ -44,10 +44,13 @@ const row = (i: number, patch: Partial<HomeRow> = {}): HomeRow => ({
   status: "ocr_done",
   problem: null,
   voterCount: 287,
+  createdAt: new Date("2026-12-01T05:00:00Z"),
   ...patch,
 });
 
 const XSS = "<img src=x onerror=alert(1)>";
+const sort = { key: "date" as const, dir: "desc" as const, hrefs: { date: "/generated?dir=asc", name: "/generated?sort=name&dir=asc", ward: "/generated?sort=ward&dir=desc", voters: "/generated?sort=voters&dir=desc" } };
+const extra = { dates: { [id(1)]: "১ ডিসে, ১১:০০" }, sort, empty: "এখনো কোনো তালিকা নেই।" };
 
 test("each state shows its own action; markup in typed text stays text", () => {
   const jobs: Record<string, SlipJobView> = {
@@ -64,7 +67,7 @@ test("each state shows its own action; markup in typed text stays text", () => {
     row(5, { status: "uploaded", voterCount: 0 }),
     row(6, { status: "failed", problem: "ক্রমিক ১২ পাওয়া যায়নি" }),
   ];
-  const html = renderToStaticMarkup(<SavedLists rows={rows} jobs={jobs} total={6} page={1} size={20} digits="bn" ocrLang="ben" />);
+  const html = renderToStaticMarkup(<SavedLists rows={rows} jobs={jobs} total={6} page={1} size={20} digits="bn" ocrLang="ben" {...extra} />);
   expect(html).not.toContain("<img src=x");
   expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
   expect(html).toContain("২৮৭"); // Bangla digits
@@ -77,10 +80,13 @@ test("each state shows its own action; markup in typed text stays text", () => {
   expect(html).toContain("তালিকা মেলেনি");
   expect(html).toContain("ক্রমিক ১২ পাওয়া যায়নি");
   expect(html).not.toContain("ZIP");
+  expect(html).toContain("১ ডিসে, ১১:০০"); // made-at, formatted by the page
+  expect(html).toContain('aria-sort="descending"'); // the "তৈরি" column is the current order
+  expect(html).toContain('href="/generated?sort=voters&amp;dir=desc"');
 });
 
 test("no lists: a short hint instead of an empty table", () => {
-  const html = renderToStaticMarkup(<SavedLists rows={[]} jobs={{}} total={0} page={1} size={20} digits="bn" ocrLang="ben" />);
+  const html = renderToStaticMarkup(<SavedLists rows={[]} jobs={{}} total={0} page={1} size={20} digits="bn" ocrLang="ben" {...extra} />);
   expect(html).toContain("এখনো কোনো তালিকা নেই");
   expect(html).not.toContain("<table");
 });
