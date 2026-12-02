@@ -70,12 +70,19 @@ async function uploadFile(
   return done.fileId as string;
 }
 
-/** Upload one voter list PDF into the gallery and make a list of it; returns the list's id. */
-export async function uploadListPdf(file: File, gender: "male" | "female", onPct: (n: number) => void): Promise<string> {
-  const fileId = await uploadFile("pdf", file, file.name, onPct);
-  const r = await createListAction({ fileId, gender, fileName: file.name });
+export type NewListResult = { documentId: string; scanned: { found: number; expected: number | null } | null };
+
+/** Make a list from a gallery PDF; `scanned` when an earlier check of that PDF was copied. */
+export async function listFromFile(fileId: string, gender: "male" | "female", fileName: string | null): Promise<NewListResult> {
+  const r = await createListAction({ fileId, gender, ...(fileName ? { fileName } : {}) });
   if (!r.ok) throw new Error(r.error);
-  return r.documentId;
+  return { documentId: r.documentId, scanned: r.scanned };
+}
+
+/** Upload one voter list PDF into the gallery and make a list of it. */
+export async function uploadListPdf(file: File, gender: "male" | "female", onPct: (n: number) => void): Promise<NewListResult> {
+  const fileId = await uploadFile("pdf", file, file.name, onPct);
+  return listFromFile(fileId, gender, file.name);
 }
 
 /** Re-encode a picked image to JPEG in the browser (strips metadata, caps the size). */

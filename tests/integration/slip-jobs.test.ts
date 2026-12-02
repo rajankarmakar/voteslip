@@ -32,7 +32,8 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
   async function scannedList(user: string, count: number) {
     const list = await syntheticVoterList(count);
     const { documentId: id } = await uploadedList(user, list.pdf);
-    await tenant.withUser(user, async (tx) => {
+    // Same synthetic bytes as an earlier list: the gallery copied its checked boxes already.
+    if (!(await lists.scanState(user, id))) await tenant.withUser(user, async (tx) => {
       for (let i = 0; i < list.voters.length; i += 1000) {
         await tx.insert(s.voters).values(
           list.voters.slice(i, i + 1000).map((v, k) => ({

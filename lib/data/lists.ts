@@ -63,6 +63,21 @@ export async function updateListDetails(userId: string, documentId: string, inpu
   });
 }
 
+/** A just-made list's scan: ready (boxes copied from an earlier check of the same PDF), or still to scan. */
+export async function scanState(userId: string, documentId: string): Promise<{ found: number; expected: number | null } | null> {
+  const [r] = await withUser(userId, (tx) =>
+    tx
+      .select({
+        expected: voterDocuments.expectedCount,
+        found: sql<number>`(select count(*)::int from voters v where v.document_id = voter_documents.id)`,
+      })
+      .from(voterDocuments)
+      .where(and(own(userId, documentId), eq(voterDocuments.status, "ocr_done")))
+      .limit(1),
+  );
+  return r ?? null;
+}
+
 export type PublicPoster = { found: false } | { found: true; posterUrl: string | null };
 
 /**

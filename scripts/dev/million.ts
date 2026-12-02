@@ -76,7 +76,8 @@ for (const [i, n] of sizes.entries()) {
   const list = sources.get(n)!;
   // lists of the same size share one stored PDF (the gallery keeps each content once)
   const { documentId: id } = await uploadedList(USER, list.pdf, { gender: i % 2 ? "female" : "male" });
-  await tenant.withUser(USER, async (tx) => {
+  // a later list of the same size got the first one's checked boxes copied (no scan needed)
+  if (!(await lists.scanState(USER, id))) await tenant.withUser(USER, async (tx) => {
     for (let k = 0; k < n; k += 5000) {
       await tx.insert(s.voters).values(
         list.voters.slice(k, k + 5000).map((v, j) => ({

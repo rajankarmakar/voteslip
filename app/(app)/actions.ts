@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { ipHash } from "@/lib/audit";
 import { deleteDocument } from "@/lib/data/documents";
-import { getListDetails, updateListDetails, type ListDetailsView } from "@/lib/data/lists";
+import { deleteFile, listGallery, type DeleteFileResult, type GalleryItem } from "@/lib/data/files";
+import { getListDetails, scanState, updateListDetails, type ListDetailsView } from "@/lib/data/lists";
 import { finishProcessing, saveOcrPage, startProcessing } from "@/lib/data/ocr";
 import { updateSlipDefaults } from "@/lib/data/settings";
 import { getSlipJobs, requestSlips, slipDownloads, type SlipDownload, type SlipJobView } from "@/lib/data/slips";
@@ -23,8 +24,13 @@ type Fail = { ok: false; error: string };
 
 // ---------------------------------------------------------------- new list (from a gallery PDF)
 
-/** A new list from a PDF already in the gallery (just uploaded, or uploaded before). */
-export async function createListAction(raw: unknown): Promise<{ ok: true; documentId: string } | Fail> {
+/**
+ * A new list from a PDF already in the gallery (just uploaded, or uploaded before). `scanned`
+ * is set when an earlier check of the same PDF was copied: no scan needed.
+ */
+export async function createListAction(
+  raw: unknown,
+): Promise<{ ok: true; documentId: string; scanned: { found: number; expected: number | null } | null } | Fail> {
   const userId = await requireUser();
   const p = newListSchema.safeParse(raw);
   if (!p.success) return { ok: false, error: "invalid_request" };
@@ -33,7 +39,31 @@ export async function createListAction(raw: unknown): Promise<{ ok: true; docume
   const documentId = await createList(userId, p.data, ip);
   if (!documentId) return { ok: false, error: "not_found" };
   revalidatePath("/");
-  return { ok: true, documentId };
+  return { ok: true, documentId, scanned: await scanState(userId, documentId) };
+}
+
+// ---------------------------------------------------------------- gallery
+
+const kindSchema = z.enum(["pdf", "image"]);
+
+/** The user's gallery files of one kind, for the picker. */
+export async function galleryAction(raw: unknown): Promise<GalleryItem[] | null> {
+  const userId = await requireUser();
+  const kind = kindSchema.safeParse(raw);
+  if (!kind.success) return null;
+  return listGallery(userId, kind.data);
+}
+
+/** Delete a gallery file (a PDF only when no list uses it; an image comes off its lists). */
+export async function deleteFileAction(raw: unknown): Promise<DeleteFileResult | { ok: false; reason: "rate_limited" }> {
+  const userId = await requireUser();
+  const id = z.uuid().safeParse(raw);
+  if (!id.success) return { ok: false, reason: "not_found" };
+  const ip = await ipHash();
+  if (!(await allow("bulkDelete", userId, ip))) return { ok: false, reason: "rate_limited" };
+  const r = await deleteFile(userId, id.data, ip);
+  if (r.ok) revalidatePath("/");
+  return r;
 }
 
 // ---------------------------------------------------------------- scan (boxes found in the browser)
