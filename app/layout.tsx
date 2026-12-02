@@ -39,6 +39,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       localization={lang === "en" ? enUS : bnIN}
       signInUrl="/sign-in"
       signUpUrl="/sign-up"
+      // No usage telemetry to Clerk (the CSP blocks clerk-telemetry.com anyway; this stops the console errors).
+      telemetry={false}
       appearance={{ variables: { colorPrimary: "#0F6B4F", fontFamily: "var(--font-hind-siliguri)" } }}
     >
       <html lang={lang} className={`${hindSiliguri.variable} ${balooDa.variable} h-full antialiased`}>
