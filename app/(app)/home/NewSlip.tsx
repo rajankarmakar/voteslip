@@ -239,37 +239,13 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
                 </p>
               )}
 
-              {/* this list's own details: typed, never read from the list */}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="lbl sm:col-span-2">
-                  কেন্দ্রের নাম
-                  <input className={input} type="text" maxLength={SLIP_LIMITS.centerName} value={centerName} onChange={(e) => setCenterName(e.target.value)} />
-                </label>
-                <label className="lbl">
-                  ভোটার এলাকা
-                  <input className={input} type="text" maxLength={SLIP_LIMITS.areaName} value={areaName} onChange={(e) => setAreaName(e.target.value)} />
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="lbl">
-                    ওয়ার্ড
-                    <select className={input} value={wardNo} onChange={(e) => setWardNo(e.target.value)}>
-                      <option value="">—</option>
-                      {WARDS.map((w) => (
-                        <option key={w} value={w}>
-                          {fmtDigits(String(w).padStart(2, "0"), digits)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="lbl">
-                    তালিকা
-                    <select className={input} value={gender} onChange={(e) => setGender(e.target.value as "male" | "female")}>
-                      <option value="male">পুরুষ</option>
-                      <option value="female">মহিলা</option>
-                    </select>
-                  </label>
-                </div>
-              </div>
+              <label className="lbl max-w-[200px]">
+                তালিকা
+                <select className={input} value={gender} onChange={(e) => setGender(e.target.value as "male" | "female")}>
+                  <option value="male">পুরুষ</option>
+                  <option value="female">মহিলা</option>
+                </select>
+              </label>
               {(scan.k === "failed" || scan.k === "error") && (
                 <div>
                   <button type="button" className="btn o" onClick={reset}>
@@ -286,10 +262,10 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
           )}
         </div>
 
-        {/* 2. slip text (shared defaults) */}
+        {/* 2. slip text: the lines are shared defaults; centre, area and ward belong to this list */}
         <div className="flex flex-col gap-3">
           <div className="font-semibold">
-            ২. স্লিপের লেখা <span className="sub text-[13px] font-normal">(কেন্দ্র, এলাকা, ওয়ার্ড প্রতিটি তালিকার সাথে লিখুন)</span>
+            ২. স্লিপের লেখা
           </div>
           <label className="lbl">
             শিরোনাম (প্রথম লাইন)
@@ -299,6 +275,28 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
             দ্বিতীয় লাইন
             <input className={input} type="text" maxLength={SLIP_LIMITS.line2} value={text.slipLine2} onChange={(e) => setText({ ...text, slipLine2: e.target.value })} />
           </label>
+          {/* this list's own details: typed, never read from the list, not kept as defaults */}
+          <label className="lbl">
+            কেন্দ্রের নাম
+            <input className={input} type="text" maxLength={SLIP_LIMITS.centerName} value={centerName} onChange={(e) => setCenterName(e.target.value)} />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
+            <label className="lbl">
+              ভোটার এলাকা
+              <input className={input} type="text" maxLength={SLIP_LIMITS.areaName} value={areaName} onChange={(e) => setAreaName(e.target.value)} />
+            </label>
+            <label className="lbl">
+              ওয়ার্ড
+              <select className={input} value={wardNo} onChange={(e) => setWardNo(e.target.value)}>
+                <option value="">—</option>
+                {WARDS.map((w) => (
+                  <option key={w} value={w}>
+                    {fmtDigits(String(w).padStart(2, "0"), digits)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           <label className="lbl">
             নিচের লাইন (তৈরি করেছে)
             <input className={input} type="text" maxLength={SLIP_LIMITS.footer} value={text.slipFooter} onChange={(e) => setText({ ...text, slipFooter: e.target.value })} />

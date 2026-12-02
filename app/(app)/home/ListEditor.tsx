@@ -108,31 +108,29 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
   return (
     <div className="flex flex-wrap gap-6">
       <div className="grid min-w-0 flex-[1_1_380px] gap-3 sm:grid-cols-2">
-        {field("কেন্দ্রের নাম", "centerName", SLIP_LIMITS.centerName, true)}
-        {field("ভোটার এলাকা", "areaName", SLIP_LIMITS.areaName)}
-        <div className="grid grid-cols-2 gap-3">
-          <label className="lbl">
-            ওয়ার্ড
-            <select className="in" value={form.wardNo} onChange={(e) => set({ wardNo: e.target.value })}>
-              <option value="">—</option>
-              {WARDS.map((w) => (
-                <option key={w} value={w}>
-                  {fmtDigits(String(w).padStart(2, "0"), digits)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="lbl">
-            তালিকা
-            <select className="in" value={form.gender} onChange={(e) => set({ gender: e.target.value as "male" | "female" })}>
-              <option value="male">পুরুষ</option>
-              <option value="female">মহিলা</option>
-            </select>
-          </label>
-        </div>
         {field("শিরোনাম (প্রথম লাইন)", "slipLine1", SLIP_LIMITS.line1, true)}
         {field("দ্বিতীয় লাইন", "slipLine2", SLIP_LIMITS.line2, true)}
+        {field("কেন্দ্রের নাম", "centerName", SLIP_LIMITS.centerName, true)}
+        {field("ভোটার এলাকা", "areaName", SLIP_LIMITS.areaName)}
+        <label className="lbl">
+          ওয়ার্ড
+          <select className="in" value={form.wardNo} onChange={(e) => set({ wardNo: e.target.value })}>
+            <option value="">—</option>
+            {WARDS.map((w) => (
+              <option key={w} value={w}>
+                {fmtDigits(String(w).padStart(2, "0"), digits)}
+              </option>
+            ))}
+          </select>
+        </label>
         {field("নিচের লাইন (তৈরি করেছে)", "slipFooter", SLIP_LIMITS.footer, true)}
+        <label className="lbl">
+          তালিকা
+          <select className="in" value={form.gender} onChange={(e) => set({ gender: e.target.value as "male" | "female" })}>
+            <option value="male">পুরুষ</option>
+            <option value="female">মহিলা</option>
+          </select>
+        </label>
         <fieldset className="flex flex-col gap-2">
           <legend className="lbl pb-1">প্রতি পাতায়</legend>
           <div className="flex gap-4">
