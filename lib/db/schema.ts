@@ -2,20 +2,18 @@
 // db/migrations/*.sql (hand-written). Keep both in sync.
 import {
   bigint,
-  boolean,
-  date,
   integer,
   jsonb,
   pgEnum,
   pgTable,
-  real,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
 
 export const gender = pgEnum("gender", ["male", "female"]);
-export const docStatus = pgEnum("doc_status", ["pending", "uploaded", "processing", "ocr_done", "reviewed"]);
+// "reviewed" is retired (migration 0012) but stays in the Postgres enum, which cannot drop values.
+export const docStatus = pgEnum("doc_status", ["pending", "uploaded", "processing", "ocr_done", "reviewed", "failed"]);
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -48,6 +46,8 @@ export const voterDocuments = pgTable("voter_documents", {
   pageCount: integer("page_count"),
   expectedCount: integer("expected_count"),
   status: docStatus("status").notNull().default("pending"),
+  /** Why a 'failed' list cannot be printed (Bangla, one line per problem). */
+  problem: text("problem"),
   createdAt: createdAt(),
 });
 
@@ -58,20 +58,12 @@ export const voters = pgTable("voters", {
   id: uuid("id").primaryKey().defaultRandom(),
   ownerId: text("owner_id").notNull(),
   documentId: uuid("document_id").notNull(),
+  /** From the box's position in the list (1, 2, 3 …). */
   serialNo: integer("serial_no").notNull(),
-  name: text("name"),
-  voterNo: text("voter_no"),
-  father: text("father"),
-  mother: text("mother"),
-  profession: text("profession"),
-  dob: date("dob"),
-  address: text("address"),
+  /** The serial OCR read on the box: the order check only (null = unreadable). */
+  readSerial: integer("read_serial"),
   pageNo: integer("page_no").notNull(),
   bbox: jsonb("bbox").$type<Bbox>().notNull(),
-  ocrConfidence: real("ocr_confidence"),
-  needsReview: boolean("needs_review").notNull().default(false),
-  reviewed: boolean("reviewed").notNull().default(false),
-  reviewReasons: text("review_reasons").array().notNull().default([]),
 });
 
 /** Pending image upload; removed once verified (migrations 0005, 0011). Only posters now. */

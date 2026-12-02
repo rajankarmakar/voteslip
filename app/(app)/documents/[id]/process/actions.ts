@@ -4,7 +4,6 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { ipHash } from "@/lib/audit";
 import { finishProcessing, saveOcrPage, startProcessing } from "@/lib/data/ocr";
-import { missingSerials } from "@/lib/ocr/parse";
 import { allow } from "@/lib/ratelimit";
 import { finishOcrSchema, saveOcrPageSchema } from "@/lib/validation/ocr";
 
@@ -32,12 +31,5 @@ export async function finishOcrAction(raw: unknown) {
   if (!p.success) return { ok: false as const, error: "invalid_request" };
   const r = await finishProcessing(userId, p.data, await ipHash());
   if (!r) return { ok: false as const, error: "not_found" };
-  const expected = p.data.expectedCount;
-  return {
-    ok: true as const,
-    found: r.found,
-    flagged: r.flagged,
-    expected,
-    missing: expected ? missingSerials(r.serials, expected).slice(0, 200) : [],
-  };
+  return { ok: true as const, ...r };
 }

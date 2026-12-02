@@ -49,8 +49,8 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
     docA = await as(A, async (tx) => {
       const [d] = await tx`insert into voter_documents (owner_id, gender, r2_key, size_bytes)
         values (${A}, 'male', ${"u/" + A + "/pdf/" + crypto.randomUUID()}, 1000) returning id`;
-      await tx`insert into voters (owner_id, document_id, serial_no, name, voter_no, page_no, bbox)
-        values (${A}, ${d.id}, 1, 'ক', '1234567890123', 3, '{"x":0,"y":0,"w":1,"h":1}')`;
+      await tx`insert into voters (owner_id, document_id, serial_no, read_serial, page_no, bbox)
+        values (${A}, ${d.id}, 1, 1, 3, '{"x":0,"y":0,"w":1,"h":1}')`;
       await tx`insert into image_uploads (owner_id, kind, content_type, size_bytes, r2_key)
         values (${A}, 'poster', 'image/jpeg', 100, ${"u/" + A + "/poster/" + crypto.randomUUID()})`;
       await tx`insert into user_settings (owner_id, digits) values (${A}, 'en')`;
@@ -110,9 +110,15 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
 
   test("#4 voter pointing at another tenant's document → FK error", async () => {
     await expect(
-      as(B, (tx) => tx`insert into voters (owner_id, document_id, serial_no, name, voter_no, page_no, bbox)
-        values (${B}, ${docA}, 2, 'x', '1234567890', 1, '{"x":0,"y":0,"w":1,"h":1}')`),
+      as(B, (tx) => tx`insert into voters (owner_id, document_id, serial_no, read_serial, page_no, bbox)
+        values (${B}, ${docA}, 2, 2, 1, '{"x":0,"y":0,"w":1,"h":1}')`),
     ).rejects.toThrow(/foreign key/);
+  });
+
+  test("voters hold box positions and serials only: no voter text column exists (migration 0012)", async () => {
+    const cols = await owner`select column_name from information_schema.columns
+      where table_schema = 'public' and table_name = 'voters' order by column_name`;
+    expect(cols.map((c) => c.column_name)).toEqual(["bbox", "document_id", "id", "owner_id", "page_no", "read_serial", "serial_no"]);
   });
 
   test("removed features' tables are gone (migration 0011)", async () => {
