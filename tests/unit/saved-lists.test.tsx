@@ -111,3 +111,15 @@ test("new slip form: centre, area and ward come after the second line and before
   expect(html).toContain('value="শীতলপুর"');
   expect(html).toMatch(/<option value="9" selected="">০৯<\/option>/);
 });
+
+test("new slip form: 6 per page starts selected (even if 4 was saved); only the list is needed to make", async () => {
+  const { DEFAULT_SLIP_TEXT } = await import("@/lib/validation/slip");
+  const html = renderToStaticMarkup(<NewSlip defaults={{ ...DEFAULT_SLIP_TEXT, perPage: 4 }} digits="bn" ocrLang="ben" />);
+  const radios = [...html.matchAll(/<input type="radio" name="perPage"[^>]*>/g)].map((m) => m[0]);
+  expect(radios.length).toBe(2);
+  expect(radios[0]).toContain('checked=""'); // ৬টি comes first
+  expect(radios[1]).not.toContain('checked=""');
+  // no list yet: the button waits for one, and says so
+  expect(html).toMatch(/<button type="button" class="btn self-start[^"]*"[^>]*disabled=""[^>]*>পিডিএফ তৈরি করুন<\/button>/);
+  expect(html).toContain("শুধু ভোটার তালিকা দিন");
+});

@@ -56,12 +56,17 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
   const [areaName, setAreaName] = useState<string>(DEFAULT_LIST_PLACE.areaName);
   const [wardNo, setWardNo] = useState(String(DEFAULT_LIST_PLACE.wardNo));
 
-  const [text, setText] = useState(defaults);
+  // Only the voter list and slips-per-page are needed; per page starts at 6 every time.
+  const [text, setText] = useState<SlipText>({ ...defaults, perPage: 6 });
   const [poster, setPoster] = useState<Poster | null>(null);
   const [posterError, setPosterError] = useState<string | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // "make" pressed before the list was read: made as soon as reading passes.
+  const [queued, setQueued] = useState(false);
+  const queuedRef = useRef(false);
+  const makeRef = useRef<(id: string) => Promise<void>>(async () => {});
 
   const working = scan.k === "uploading" || scan.k === "loading" || scan.k === "page";
 
@@ -104,18 +109,22 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
       setDocumentId(id);
       if (made.scanned) {
         setScan({ k: "ok", found: made.scanned.found, expected: made.scanned.expected });
+        if (queuedRef.current) return makeRef.current(id);
         return router.refresh();
       }
     } catch (e) {
+      unqueue();
       return setScan({ k: "error", message: uploadError(e) });
     }
     try {
       const r = await scanList(id, ocrLang, setScan, () => stopRef.current);
       if (!r) return;
       setScan(r.passed ? { k: "ok", found: r.found, expected: r.expected } : { k: "failed", problem: r.problem });
+      if (r.passed && queuedRef.current) return makeRef.current(id);
     } catch (e) {
       setScan({ k: "error", message: scanError(e) });
     }
+    unqueue();
     router.refresh(); // the saved lists below show it too
   }
 
@@ -140,7 +149,13 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
     setPoster(null);
   }
 
+  function unqueue() {
+    queuedRef.current = false;
+    setQueued(false);
+  }
+
   function reset() {
+    unqueue();
     setFileName(null);
     setDocumentId(null);
     setScan({ k: "idle" });
@@ -150,8 +165,18 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
     dropPoster();
   }
 
-  async function make() {
-    if (!documentId || scan.k !== "ok") return;
+  /** The button: make now if the list is read; otherwise make it the moment reading passes. */
+  function onMake() {
+    if (scan.k === "ok" && documentId) return make(documentId);
+    if (working) {
+      queuedRef.current = true;
+      setQueued(true);
+      setMessage(null);
+    }
+  }
+
+  async function make(documentId: string) {
+    unqueue();
     setBusy(true);
     setMessage(null);
     try {
@@ -178,6 +203,11 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
       setBusy(false);
     }
   }
+
+  // the auto-make after reading uses the form as it is then, not as it was when reading began
+  useEffect(() => {
+    makeRef.current = make;
+  });
 
   const status = (() => {
     switch (scan.k) {
@@ -430,12 +460,22 @@ export function NewSlip({ defaults, digits, ocrLang }: { defaults: SlipText; dig
             type="button"
             className="btn self-start px-6 text-lg font-bold"
             style={{ minHeight: 52 }}
-            onClick={make}
-            disabled={busy || scan.k !== "ok"}
+            onClick={onMake}
+            disabled={busy || queued || !(scan.k === "ok" || working)}
           >
-            {busy ? "অপেক্ষা করুন…" : "পিডিএফ তৈরি করুন"}
+            {busy ? "অপেক্ষা করুন…" : queued ? "পড়া শেষ হলে তৈরি হবে…" : "পিডিএফ তৈরি করুন"}
           </button>
-          {working && <p className="sub text-[13px]">তালিকা পড়া শেষ হলে তৈরি করা যাবে। এই পাতা খোলা রাখুন।</p>}
+          {!fileName && <p className="sub text-[13px]">শুধু ভোটার তালিকা দিন — বাকি সব ঘর ইচ্ছামতো।</p>}
+          {working && (
+            <p className="sub text-[13px]" aria-live="polite">
+              {queued ? "তালিকা পড়া শেষ হলেই তৈরি শুরু হবে। এই পাতা খোলা রাখুন।" : "এখনই চাপতে পারেন — তালিকা পড়া শেষ হলেই তৈরি হবে। এই পাতা খোলা রাখুন।"}
+            </p>
+          )}
+          {queued && (
+            <button type="button" className="sub self-start text-[13px] underline" onClick={unqueue}>
+              বাতিল করুন
+            </button>
+          )}
           {message && (
             <p role={message.ok ? "status" : "alert"} className={message.ok ? "text-primary" : "text-red-700"}>
               {message.text}
