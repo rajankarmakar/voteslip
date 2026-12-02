@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { SlipTextFields } from "@/components/SlipTextFields";
 import type { SettingsInput } from "@/lib/validation/settings";
 import { saveSettings, type SaveSettingsState } from "./actions";
 
@@ -9,6 +10,13 @@ export function SettingsForm({ initial }: { initial: SettingsInput }) {
 
   return (
     <form action={action} className="flex flex-col gap-5">
+      <div className="card flex flex-col gap-3">
+        <div>
+          <h2>স্লিপের লেখা</h2>
+          <p className="sub text-[13px]">নতুন তালিকা এই লেখা দিয়ে শুরু হয়; প্রতিটি তালিকায় আলাদা করে বদলানো যায়</p>
+        </div>
+        <SlipTextFields initial={initial} />
+      </div>
       <div className="card">
         <div className="row">
           <div className="col">

@@ -18,6 +18,8 @@ export const LIMITS = {
   settings: { tokens: 60, windowSec: 3600 },
   bulkDelete: { tokens: 60, windowSec: 3600 },
   webhook: { tokens: 60, windowSec: 60 },
+  // Public QR page (/p/<code>), per IP: a slip holder opens it a few times; guessing codes is slow.
+  posterView: { tokens: 60, windowSec: 60 },
 } as const;
 
 export type LimitName = keyof typeof LIMITS;

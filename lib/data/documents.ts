@@ -79,7 +79,7 @@ export async function listWards(userId: string): Promise<number[]> {
 }
 
 /**
- * Delete lists: the stored PDFs first, then the rows (voters cascade), one audit entry each.
+ * Delete lists: the stored PDFs and posters first, then the rows (voters cascade), one audit entry each.
  * Ids that are unknown or belong to another user are skipped silently (no probing);
  * the return value is how many of the caller's own lists were deleted.
  */
@@ -88,13 +88,14 @@ export async function deleteDocuments(userId: string, documentIds: string[], ip?
   if (ids.length === 0) return 0;
   const docs = await withUser(userId, (tx) =>
     tx
-      .select({ id: voterDocuments.id, key: voterDocuments.r2Key })
+      .select({ id: voterDocuments.id, key: voterDocuments.r2Key, poster: voterDocuments.posterKey })
       .from(voterDocuments)
       .where(and(inArray(voterDocuments.id, ids), eq(voterDocuments.ownerId, userId))),
   );
   if (docs.length === 0) return 0;
 
-  await deleteObjects(docs.map((d) => d.key)); // idempotent: missing objects are fine
+  // The PDFs and posters; idempotent: missing objects are fine.
+  await deleteObjects(docs.flatMap((d) => (d.poster ? [d.key, d.poster] : [d.key])));
   return withUser(userId, async (tx) => {
     const deleted = await tx
       .delete(voterDocuments)

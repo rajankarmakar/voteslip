@@ -10,6 +10,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const gender = pgEnum("gender", ["male", "female"]);
 // "reviewed" is retired (migration 0012) but stays in the Postgres enum, which cannot drop values.
@@ -18,11 +19,18 @@ export const docStatus = pgEnum("doc_status", ["pending", "uploaded", "processin
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
 
+export type PerPage = 4 | 6;
+
 export const userSettings = pgTable("user_settings", {
   ownerId: text("owner_id").primaryKey(),
   digits: text("digits", { enum: ["bn", "en"] }).notNull().default("bn"),
   ocrLang: text("ocr_lang", { enum: ["ben", "ben+eng"] }).notNull().default("ben"),
   retentionDays: integer("retention_days").notNull().default(90),
+  // Shared slip defaults (migration 0013); a new list copies them.
+  slipLine1: text("slip_line1").notNull().default(""),
+  slipLine2: text("slip_line2").notNull().default(""),
+  slipFooter: text("slip_footer").notNull().default(""),
+  perPage: integer("per_page").$type<PerPage>().notNull().default(6),
   updatedAt: updatedAt(),
 });
 
@@ -48,6 +56,16 @@ export const voterDocuments = pgTable("voter_documents", {
   status: docStatus("status").notNull().default("pending"),
   /** Why a 'failed' list cannot be printed (Bangla, one line per problem). */
   problem: text("problem"),
+  // Slip details (migration 0013): typed per list, never read from the voter list.
+  centerName: text("center_name"),
+  slipLine1: text("slip_line1").notNull().default(""),
+  slipLine2: text("slip_line2").notNull().default(""),
+  slipFooter: text("slip_footer").notNull().default(""),
+  perPage: integer("per_page").$type<PerPage>().notNull().default(6),
+  /** Verified poster image; never sent to the browser. */
+  posterKey: text("poster_key"),
+  /** Public QR address /p/<qrCode> (database-generated). */
+  qrCode: text("qr_code").notNull().default(sql`substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)`),
   createdAt: createdAt(),
 });
 
@@ -66,10 +84,11 @@ export const voters = pgTable("voters", {
   bbox: jsonb("bbox").$type<Bbox>().notNull(),
 });
 
-/** Pending image upload; removed once verified (migrations 0005, 0011). Only posters now. */
+/** Pending poster upload for one list; removed once verified (migrations 0005, 0011, 0013). */
 export const imageUploads = pgTable("image_uploads", {
   id: uuid("id").primaryKey().defaultRandom(),
   ownerId: text("owner_id").notNull(),
+  documentId: uuid("document_id").notNull(),
   kind: text("kind", { enum: ["poster"] }).notNull(),
   contentType: text("content_type", { enum: ["image/jpeg", "image/webp"] }).notNull(),
   sizeBytes: integer("size_bytes").notNull(),
