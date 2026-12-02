@@ -25,7 +25,9 @@ mock.module("@/app/(app)/actions", () =>
 
 let SavedLists: typeof import("@/app/(app)/home/SavedLists").SavedLists;
 let SlipPreview: typeof import("@/app/(app)/home/SlipPreview").SlipPreview;
+let NewSlip: typeof import("@/app/(app)/home/NewSlip").NewSlip;
 beforeAll(async () => {
+  ({ NewSlip } = await import("@/app/(app)/home/NewSlip"));
   ({ SavedLists } = await import("@/app/(app)/home/SavedLists"));
   ({ SlipPreview } = await import("@/app/(app)/home/SlipPreview"));
 });
@@ -96,4 +98,17 @@ test("slip preview: typed text as text, a placeholder for the voter's box, never
   expect(html).toContain("ওয়ার্ড: ০৯");
   expect(html).toContain("ভোটারের বক্স — তালিকা থেকে হুবহু");
   expect(html).not.toContain("পিতা");
+});
+
+test("new slip form: centre, area and ward come after the second line and before the footer, text pre-filled", async () => {
+  const { DEFAULT_SLIP_TEXT } = await import("@/lib/validation/slip");
+  const html = renderToStaticMarkup(<NewSlip defaults={DEFAULT_SLIP_TEXT} digits="bn" ocrLang="ben" />);
+  const at = (label: string) => html.indexOf(label);
+  const order = ["শিরোনাম (প্রথম লাইন)", "দ্বিতীয় লাইন", "কেন্দ্রের নাম", "ভোটার এলাকা", "ওয়ার্ড", "নিচের লাইন (তৈরি করেছে)"].map(at);
+  expect(order.every((i) => i > 0)).toBe(true);
+  expect([...order].sort((a, b) => a - b)).toEqual(order);
+  expect(html).toContain(`value="${DEFAULT_SLIP_TEXT.slipFooter}"`);
+  expect(html).toContain('value="বরকইট সরকারি প্রাথমিক বিদ্যালয়"');
+  expect(html).toContain('value="শীতলপুর"');
+  expect(html).toMatch(/<option value="9" selected="">০৯<\/option>/);
 });

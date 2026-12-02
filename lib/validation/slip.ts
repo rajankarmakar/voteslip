@@ -34,6 +34,13 @@ export const DEFAULT_SLIP_TEXT: SlipText = {
   perPage: 6,
 };
 
+/** What the new slip form's centre, area and ward start with; the user changes them per list. */
+export const DEFAULT_LIST_PLACE = {
+  centerName: "বরকইট সরকারি প্রাথমিক বিদ্যালয়",
+  areaName: "শীতলপুর",
+  wardNo: 9,
+} as const;
+
 const optionalLine = (max: number) => oneLine(max).transform((s) => s || null);
 
 /** One list's details form. Ward comes from a select ("" = none). */
