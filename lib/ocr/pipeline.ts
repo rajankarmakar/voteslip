@@ -6,7 +6,7 @@
 // recognized, so the same code runs in the browser (pdf.js + tesseract.js workers) and in
 // tests (Node canvas + tesseract).
 
-import { cropBox } from "./crop";
+import { cropBox, serialLine } from "./crop";
 import { detectGrid } from "./detectGrid";
 import type { GrayImage, Rect, RgbaImage } from "./image";
 import { parseExpectedCount, parseSerial } from "./parse";
@@ -76,12 +76,19 @@ export async function runScan(o: RunOptions): Promise<RunSummary> {
   let misread = 0;
   const suspiciousPages: number[] = [];
 
-  for (let pageNo = 1; pageNo <= o.source.numPages; pageNo++) {
+  const todo: number[] = [];
+  for (let p = 1; p <= o.source.numPages; p++) if (!o.skipPages?.has(p)) todo.push(p);
+
+  // The next page renders while this one is read.
+  let next = todo.length ? o.source.render(todo[0]) : null;
+  for (let k = 0; k < todo.length; k++) {
     if (o.shouldStop?.()) break;
-    if (o.skipPages?.has(pageNo)) continue;
+    const pageNo = todo[k];
 
     o.onProgress?.({ pageNo, numPages: o.source.numPages, step: "render" });
-    const img = await o.source.render(pageNo);
+    const img = await next!;
+    next = k + 1 < todo.length ? o.source.render(todo[k + 1]) : null;
+    next?.catch(() => {}); // awaited next round; when the loop ends first, its error is moot
     o.onProgress?.({ pageNo, numPages: o.source.numPages, step: "detect" });
     const grid = detectGrid(img);
 
@@ -98,12 +105,18 @@ export async function runScan(o: RunOptions): Promise<RunSummary> {
     let done = 0;
     const total = grid.boxes.length;
     o.onProgress?.({ pageNo, numPages: o.source.numPages, step: "ocr", done, total });
-    // only the serial survives; the box's text is dropped as soon as it is read
+    // Only the serial survives; the text is dropped as soon as it is read. The box's first
+    // line is read first; when it does not give the serial the box's position expects, the
+    // whole box is read, so the check is as strict as reading every whole box.
+    const base = serial;
     const serials = await Promise.all(
-      grid.boxes.map(async (box) => {
-        const { text } = await o.engine.recognize(cropBox(img, box));
+      grid.boxes.map(async (box, i) => {
+        const crop = cropBox(img, box);
+        const line = serialLine(crop);
+        let n = line ? parseSerial((await o.engine.recognize(line)).text) : null;
+        if (n !== base + i + 1) n = parseSerial((await o.engine.recognize(crop)).text);
         o.onProgress?.({ pageNo, numPages: o.source.numPages, step: "ocr", done: ++done, total });
-        return parseSerial(text);
+        return n;
       }),
     );
 

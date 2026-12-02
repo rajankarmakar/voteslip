@@ -49,6 +49,31 @@ export function cropBox(img: RgbaImage, box: Rect, { inset = 4, lowPct = 0.01, h
   return { width: w, height: h, data: out };
 }
 
+/**
+ * The first line of text in a box crop: the serial and "নাম:" (lib/ocr/parse). Reading this
+ * strip instead of the whole box is several times faster, and the voter's other details are
+ * never handed to OCR. null when no plausible first line is found (the caller reads the box).
+ */
+export function serialLine(c: GrayImage, pad = 8): GrayImage | null {
+  let start = -1;
+  for (let y = 0; y < c.height; y++) {
+    let dark = 0;
+    for (let x = 0, i = y * c.width; x < c.width; x++, i++) if (c.data[i] < 128) dark++;
+    const ink = dark > 2;
+    if (ink && start < 0) start = y;
+    if (!ink && start >= 0) {
+      if (y - start > 4) {
+        if (y - start > c.height * 0.4) return null; // not a single line of text
+        const y0 = Math.max(0, start - pad);
+        const y1 = Math.min(c.height, y + pad);
+        return { width: c.width, height: y1 - y0, data: c.data.slice(y0 * c.width, y1 * c.width) };
+      }
+      start = -1; // a speck or a stray rule, not a line
+    }
+  }
+  return null;
+}
+
 /** Area above the first row of boxes: holds the district/upazila/union/area header (spec §10 step 6). */
 export function headerRect(boxes: Rect[], pageWidth: number): Rect | null {
   if (!boxes.length) return null;

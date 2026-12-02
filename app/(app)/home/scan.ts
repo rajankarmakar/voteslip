@@ -36,45 +36,36 @@ async function scan(
   if (!pdfRes.ok) throw new Error("download_failed");
   const pdfData = await pdfRes.arrayBuffer();
 
-  // Heavy libraries are loaded only here (spec §8).
-  const [{ loadPdf, renderPage }, { createBrowserEngine }, { runScan }] = await Promise.all([
-    import("@/lib/ocr/render"),
-    import("@/lib/ocr/engine"),
-    import("@/lib/ocr/pipeline"),
-  ]);
-  const pdf = await loadPdf(pdfData);
+  // Heavy libraries are loaded only here (spec §8). The scan runs in a Web Worker: the page
+  // stays usable while the list is read.
+  const { scanInWorker } = await import("@/lib/ocr/scan-client");
   const loading = "প্রস্তুত হচ্ছে (প্রথমবার ১১ MB ডাউনলোড)…";
   onProgress({ k: "loading", what: loading, pct: 0 });
-  const engine = await createBrowserEngine(ocrLang, (pct) => onProgress({ k: "loading", what: loading, pct }));
-  try {
-    const summary = await runScan({
-      source: { numPages: pdf.doc.numPages, render: (n) => renderPage(pdf.doc, n) },
-      engine,
-      shouldStop,
-      onProgress: (x) => onProgress({ k: "page", pageNo: x.pageNo, numPages: x.numPages }),
-      onPage: async (page) => {
-        if (page.voters.length === 0) return;
-        const saved = await saveScanPageAction({
-          documentId,
-          pageNo: page.pageNo,
-          voters: page.voters.map((v) => ({ serialNo: v.serialNo, readSerial: v.readSerial, bbox: v.bbox })),
-        });
-        if (!saved.ok) throw new Error(saved.error);
-      },
-    });
-    if (shouldStop()) return null;
-    const fin = await finishScanAction({
-      documentId,
-      pageCount: pdf.doc.numPages,
-      expectedCount: summary.expectedCount,
-      suspiciousPages: summary.suspiciousPages,
-    });
-    if (!fin.ok) throw new Error(fin.error);
-    return { passed: fin.passed, found: fin.found, expected: fin.expected, problem: fin.problem };
-  } finally {
-    await engine.terminate();
-    await pdf.destroy();
-  }
+  const r = await scanInWorker({
+    pdfData,
+    lang: ocrLang,
+    shouldStop,
+    onLoading: (pct) => onProgress({ k: "loading", what: loading, pct }),
+    onProgress: (x) => onProgress({ k: "page", pageNo: x.pageNo, numPages: x.numPages }),
+    onPage: async (page) => {
+      if (page.voters.length === 0) return;
+      const saved = await saveScanPageAction({
+        documentId,
+        pageNo: page.pageNo,
+        voters: page.voters.map((v) => ({ serialNo: v.serialNo, readSerial: v.readSerial, bbox: v.bbox })),
+      });
+      if (!saved.ok) throw new Error(saved.error);
+    },
+  });
+  if (!r || shouldStop()) return null;
+  const fin = await finishScanAction({
+    documentId,
+    pageCount: r.numPages,
+    expectedCount: r.summary.expectedCount,
+    suspiciousPages: r.summary.suspiciousPages,
+  });
+  if (!fin.ok) throw new Error(fin.error);
+  return { passed: fin.passed, found: fin.found, expected: fin.expected, problem: fin.problem };
 }
 
 export const scanError = (e: unknown) =>
