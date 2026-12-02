@@ -17,3 +17,6 @@ export function makeT(lang: Lang, digits: Digits): Dict {
 
 /** Dates as the app shows them: day, short month (and time), Dhaka time. */
 export const locale = (digits: Digits) => (digits === "bn" ? "bn-BD" : "en-GB");
+
+/** The login screen's language for visitors who are not signed in (read by lib/i18n/server). */
+export const LANG_COOKIE = "vs-lang";

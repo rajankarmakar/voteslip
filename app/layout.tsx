@@ -3,7 +3,7 @@ import { Baloo_Da_2, Hind_Siliguri } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { bnIN, enUS } from "@clerk/localizations";
-import { getUi } from "@/lib/i18n/server";
+import { getGuestLang, getUi } from "@/lib/i18n/server";
 import "./globals.css";
 
 // next/font self-hosts the font at build time: no runtime Google Fonts request.
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // A signed-in user's chosen language sets the page language and Clerk's own texts.
   const { userId } = await auth();
-  const lang = userId ? (await getUi(userId)).lang : "bn";
+  const lang = userId ? (await getUi(userId)).lang : await getGuestLang();
   return (
     // `dynamic`: every page renders per request so the CSP nonce is applied
     // and no per-user HTML is ever statically cached (spec §6.4, §7).
