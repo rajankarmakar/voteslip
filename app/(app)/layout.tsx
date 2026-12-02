@@ -7,7 +7,8 @@ import { I18nProvider } from "@/lib/i18n/client";
 import { getUi } from "@/lib/i18n/server";
 
 // Signed-in shell: left sidebar over the page (approved design: artifact 3Dcy6v6yeqGXJzkKeNAMaJ);
-// on a phone the sidebar becomes a top bar. Each page and Server Action still calls
+// on a phone the sidebar becomes a top bar. On wider screens the sidebar stays put while the page
+// scrolls, so Settings and the account at its foot are always in view. Each page and Server Action still calls
 // requireUser() itself; this check only avoids rendering the shell for signed-out visitors.
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { userId } = await auth();
@@ -16,7 +17,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <I18nProvider lang={lang} digits={digits}>
     <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--color-border)] bg-white px-3.5 py-3 md:w-60 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:gap-6 md:border-b-0 md:border-r md:py-5">
+      <aside className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--color-border)] bg-white px-3.5 py-3 md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:gap-6 md:overflow-y-auto md:border-b-0 md:border-r md:py-5">
         <Link href="/" className="flex items-center gap-2.5 px-2 py-1 text-[var(--color-ink)] no-underline">
           <span className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-[9px] bg-[var(--color-primary)]">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
