@@ -5,19 +5,36 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { ipHash } from "@/lib/audit";
 import { deleteDocument } from "@/lib/data/documents";
-import { getListDetails, removePoster, updateListDetails, type ListDetailsView } from "@/lib/data/lists";
+import { getListDetails, updateListDetails, type ListDetailsView } from "@/lib/data/lists";
 import { finishProcessing, saveOcrPage, startProcessing } from "@/lib/data/ocr";
 import { updateSlipDefaults } from "@/lib/data/settings";
 import { getSlipJobs, requestSlips, slipDownloads, type SlipDownload, type SlipJobView } from "@/lib/data/slips";
 import { allow } from "@/lib/ratelimit";
+import { createList, setListPoster } from "@/lib/uploads";
 import { documentIdSchema, documentIdsSchema } from "@/lib/validation/documents";
 import { finishOcrSchema, saveOcrPageSchema } from "@/lib/validation/ocr";
 import { listDetailsSchema, slipTextSchema } from "@/lib/validation/slip";
+import { newListSchema, setPosterSchema } from "@/lib/validation/upload";
 
 // The home screen's actions: scan a list in the browser, save its details and the shared
 // slip text, ask for its slip PDFs, watch them being made, download, delete.
 
 type Fail = { ok: false; error: string };
+
+// ---------------------------------------------------------------- new list (from a gallery PDF)
+
+/** A new list from a PDF already in the gallery (just uploaded, or uploaded before). */
+export async function createListAction(raw: unknown): Promise<{ ok: true; documentId: string } | Fail> {
+  const userId = await requireUser();
+  const p = newListSchema.safeParse(raw);
+  if (!p.success) return { ok: false, error: "invalid_request" };
+  const ip = await ipHash();
+  if (!(await allow("settings", userId, ip))) return { ok: false, error: "rate_limited" };
+  const documentId = await createList(userId, p.data, ip);
+  if (!documentId) return { ok: false, error: "not_found" };
+  revalidatePath("/");
+  return { ok: true, documentId };
+}
 
 // ---------------------------------------------------------------- scan (boxes found in the browser)
 
@@ -83,13 +100,14 @@ export async function saveDefaultsAction(raw: unknown): Promise<{ ok: true } | F
   return { ok: true };
 }
 
-export async function removePosterAction(raw: unknown): Promise<{ ok: boolean }> {
+/** Set a list's poster to a gallery image, or take it off (fileId null). The image stays in the gallery. */
+export async function setPosterAction(raw: unknown): Promise<{ ok: boolean }> {
   const userId = await requireUser();
-  const id = documentIdSchema.safeParse(raw);
-  if (!id.success) return { ok: false };
+  const p = setPosterSchema.safeParse(raw);
+  if (!p.success) return { ok: false };
   const ip = await ipHash();
   if (!(await allow("settings", userId, ip))) return { ok: false };
-  const ok = await removePoster(userId, id.data, ip);
+  const ok = await setListPoster(userId, p.data.documentId, p.data.fileId, ip);
   if (ok) revalidatePath("/");
   return { ok };
 }

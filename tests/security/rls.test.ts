@@ -15,6 +15,8 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
   let app: postgres.Sql;
   let appUrl: string;
   let docA: string;
+  let pdfA: string;
+  let imageA: string;
 
   /** Run fn as app_user inside a transaction with app.user_id = userId (or unset). */
   const as = <T>(userId: string | null, fn: (tx: postgres.TransactionSql) => Promise<T>) =>
@@ -42,20 +44,22 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
     for (const u of [A, B]) {
       await as(u, async (tx) => {
         await tx`delete from voter_documents`;
-        await tx`delete from image_uploads`;
+        await tx`delete from files`;
         await tx`delete from user_settings`;
       });
     }
-    docA = await as(A, async (tx) => {
-      const [d] = await tx`insert into voter_documents (owner_id, gender, r2_key, size_bytes)
-        values (${A}, 'male', ${"u/" + A + "/pdf/" + crypto.randomUUID()}, 1000) returning id`;
+    ({ docA, pdfA, imageA } = await as(A, async (tx) => {
+      const [pdf] = await tx`insert into files (owner_id, kind, status, r2_key, content_type, size_bytes)
+        values (${A}, 'pdf', 'ready', ${"u/" + A + "/pdf/" + crypto.randomUUID()}, 'application/pdf', 1000) returning id`;
+      const [image] = await tx`insert into files (owner_id, kind, status, r2_key, content_type, size_bytes)
+        values (${A}, 'image', 'ready', ${"u/" + A + "/image/" + crypto.randomUUID()}, 'image/jpeg', 100) returning id`;
+      const [d] = await tx`insert into voter_documents (owner_id, gender, file_id, poster_file_id)
+        values (${A}, 'male', ${pdf.id}, ${image.id}) returning id`;
       await tx`insert into voters (owner_id, document_id, serial_no, read_serial, page_no, bbox)
         values (${A}, ${d.id}, 1, 1, 3, '{"x":0,"y":0,"w":1,"h":1}')`;
-      await tx`insert into image_uploads (owner_id, document_id, kind, content_type, size_bytes, r2_key)
-        values (${A}, ${d.id}, 'poster', 'image/jpeg', 100, ${"u/" + A + "/poster/" + crypto.randomUUID()})`;
       await tx`insert into user_settings (owner_id, digits) values (${A}, 'en')`;
-      return d.id as string;
-    });
+      return { docA: d.id as string, pdfA: pdf.id as string, imageA: image.id as string };
+    }));
   });
 
   afterAll(async () => {
@@ -71,13 +75,13 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
   test("#3a user B sees 0 of A's rows", async () => {
     const counts = await as(B, async (tx) => {
       const out: Record<string, number> = {};
-      for (const t of ["voter_documents", "voters", "image_uploads", "user_settings"]) {
+      for (const t of ["voter_documents", "voters", "files", "user_settings"]) {
         const [{ n }] = await tx.unsafe(`select count(*)::int as n from ${t}`);
         out[t] = n;
       }
       return out;
     });
-    expect(counts).toEqual({ voter_documents: 0, voters: 0, image_uploads: 0, user_settings: 0 });
+    expect(counts).toEqual({ voter_documents: 0, voters: 0, files: 0, user_settings: 0 });
   });
 
   test("user A sees own rows", async () => {
@@ -87,8 +91,8 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
 
   test("#3b user B cannot insert a row owned by A", async () => {
     await expect(
-      as(B, (tx) => tx`insert into voter_documents (owner_id, gender, r2_key, size_bytes)
-        values (${A}, 'male', ${"u/" + A + "/pdf/" + crypto.randomUUID()}, 1)`),
+      as(B, (tx) => tx`insert into voter_documents (owner_id, gender, file_id)
+        values (${A}, 'male', ${pdfA})`),
     ).rejects.toThrow(/row-level security/);
   });
 
@@ -115,11 +119,29 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
     ).rejects.toThrow(/foreign key/);
   });
 
-  test("poster upload pointing at another tenant's list → FK error (migration 0013)", async () => {
+  test("a list on another tenant's gallery PDF or poster → FK error (migration 0016)", async () => {
     await expect(
-      as(B, (tx) => tx`insert into image_uploads (owner_id, document_id, kind, content_type, size_bytes, r2_key)
-        values (${B}, ${docA}, 'poster', 'image/jpeg', 100, ${"u/" + B + "/poster/" + crypto.randomUUID()})`),
+      as(B, (tx) => tx`insert into voter_documents (owner_id, gender, file_id) values (${B}, 'male', ${pdfA})`),
     ).rejects.toThrow(/foreign key/);
+    await expect(
+      as(B, async (tx) => {
+        const [f] = await tx`insert into files (owner_id, kind, status, r2_key, content_type, size_bytes)
+          values (${B}, 'pdf', 'ready', ${"u/" + B + "/pdf/" + crypto.randomUUID()}, 'application/pdf', 1) returning id`;
+        await tx`insert into voter_documents (owner_id, gender, file_id, poster_file_id) values (${B}, 'male', ${f.id}, ${imageA})`;
+      }),
+    ).rejects.toThrow(/foreign key/);
+  });
+
+  test("a PDF still used by a list cannot be deleted; deleting a poster image takes it off", async () => {
+    await expect(as(A, (tx) => tx`delete from files where id = ${pdfA}`)).rejects.toThrow(/foreign key/);
+    await as(A, async (tx) => {
+      // inside a transaction that is rolled back: the fixture stays
+      await tx`savepoint s`;
+      await tx`delete from files where id = ${imageA}`;
+      const [d] = await tx`select owner_id, poster_file_id from voter_documents where id = ${docA}`;
+      expect(d).toEqual({ owner_id: A, poster_file_id: null }); // only the poster column is cleared
+      await tx`rollback to savepoint s`;
+    });
   });
 
   test("public QR lookup returns only the poster key, for one exact code", async () => {
@@ -147,8 +169,17 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
     expect(rows.length).toBe(0);
   });
 
-  test("pending image uploads cannot be edited in place (no UPDATE grant)", async () => {
-    await expect(as(A, (tx) => tx`update image_uploads set r2_key = 'u/x/poster/y'`)).rejects.toThrow(/permission denied/);
+  test("a file's storage key, owner and kind cannot be changed (column UPDATE grants)", async () => {
+    await expect(as(A, (tx) => tx`update files set r2_key = 'u/x/pdf/y'`)).rejects.toThrow(/permission denied/);
+    await expect(as(A, (tx) => tx`update files set owner_id = ${B}`)).rejects.toThrow(/permission denied/);
+    await expect(as(A, (tx) => tx`update files set kind = 'image'`)).rejects.toThrow(/permission denied/);
+  });
+
+  test("image_uploads is gone; lists keep no storage key of their own (migration 0016)", async () => {
+    expect((await owner`select 1 from information_schema.tables where table_schema = 'public' and table_name = 'image_uploads'`).length).toBe(0);
+    const cols = (await owner`select column_name from information_schema.columns
+      where table_schema = 'public' and table_name = 'voter_documents'`).map((c) => c.column_name);
+    for (const gone of ["r2_key", "poster_key", "size_bytes", "sha256"]) expect(cols).not.toContain(gone);
   });
 
   test("audit_log is append-only for app_user", async () => {

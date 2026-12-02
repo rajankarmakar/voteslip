@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { audit } from "@/lib/audit";
-import { slipJobs, slipParts, userSettings, voterDocuments, voters, type JobSpec } from "@/lib/db/schema";
+import { files, slipJobs, slipParts, userSettings, voterDocuments, voters, type JobSpec } from "@/lib/db/schema";
 import { withUser, type Tx } from "@/lib/db/tenant";
 import { deleteObjects, presignGet } from "@/lib/r2";
 import { partsFor } from "@/lib/slips/order";
@@ -44,7 +44,7 @@ async function currentMany(tx: Tx, userId: string, ids: string[], lock = false):
     .select({
       id: voterDocuments.id,
       status: voterDocuments.status,
-      r2Key: voterDocuments.r2Key,
+      r2Key: files.r2Key,
       perPage: voterDocuments.perPage,
       line1: voterDocuments.slipLine1,
       line2: voterDocuments.slipLine2,
@@ -55,9 +55,10 @@ async function currentMany(tx: Tx, userId: string, ids: string[], lock = false):
       qrCode: voterDocuments.qrCode,
     })
     .from(voterDocuments)
+    .innerJoin(files, and(eq(files.id, voterDocuments.fileId), eq(files.ownerId, userId)))
     .where(and(inArray(voterDocuments.id, ids), eq(voterDocuments.ownerId, userId), eq(voterDocuments.status, "ocr_done")))
     .orderBy(voterDocuments.id);
-  const docs = lock ? await q.for("update") : await q;
+  const docs = lock ? await q.for("update", { of: voterDocuments }) : await q;
   if (docs.length === 0) return out;
   const [s] = await tx.select({ digits: userSettings.digits }).from(userSettings).where(eq(userSettings.ownerId, userId));
   const counts = await tx

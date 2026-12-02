@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { ListDetailsView } from "@/lib/data/lists";
 import { fmtDigits } from "@/lib/text";
 import { SLIP_LIMITS } from "@/lib/validation/slip";
-import { listDetailsAction, removePosterAction, saveListAction } from "../actions";
+import { listDetailsAction, saveListAction, setPosterAction } from "../actions";
 import { SlipPreview } from "./SlipPreview";
 import { preparePoster, uploadError, uploadPoster } from "./upload";
 
@@ -79,7 +79,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
     if (!p.ok) return setMessage({ ok: false, text: p.message });
     setBusy(true);
     try {
-      await uploadPoster(documentId, p.blob);
+      await uploadPoster(documentId, p.blob, f.name);
       setPosterUrl(URL.createObjectURL(p.blob));
       router.refresh();
     } catch (e) {
@@ -91,7 +91,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
 
   async function removePoster() {
     setBusy(true);
-    const r = await removePosterAction(documentId).catch(() => null);
+    const r = await setPosterAction({ documentId, fileId: null }).catch(() => null);
     setBusy(false);
     if (!r?.ok) return setMessage({ ok: false, text: "সরানো যায়নি। আবার চেষ্টা করুন।" });
     setPosterUrl(null);

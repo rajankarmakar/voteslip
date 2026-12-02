@@ -1,6 +1,6 @@
 import "server-only";
 import { and, between, eq, sql } from "drizzle-orm";
-import { slipJobs, slipParts, voterDocuments, voters } from "@/lib/db/schema";
+import { files, slipJobs, slipParts, voterDocuments, voters } from "@/lib/db/schema";
 import { withNoTenant, withUser } from "@/lib/db/tenant";
 import { composePart, type VoterBox } from "@/lib/pdf/slip";
 import { deleteObject, putObject, readObject } from "@/lib/r2";
@@ -40,11 +40,12 @@ export async function runOnePart(log: (m: string) => void = () => {}): Promise<S
           spec: slipJobs.spec,
           start: slipParts.start,
           count: slipParts.count,
-          sourceKey: voterDocuments.r2Key,
+          sourceKey: files.r2Key,
         })
         .from(slipParts)
         .innerJoin(slipJobs, eq(slipJobs.id, slipParts.jobId))
         .innerJoin(voterDocuments, eq(voterDocuments.id, slipJobs.documentId))
+        .innerJoin(files, eq(files.id, voterDocuments.fileId))
         .where(
           and(
             eq(slipParts.jobId, jobId),

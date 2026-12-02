@@ -9,6 +9,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { createHash } from "node:crypto";
 
 import { storageConfig } from "@/lib/storage-config";
 
@@ -41,7 +42,8 @@ function bucket(): string {
   return bucketName;
 }
 
-export type StorageKind = "pdf" | "poster";
+/** Folder per file kind (posters stored before migration 0016 live under `poster/`). */
+export type StorageKind = "pdf" | "image";
 
 export function newObjectKey(ownerId: string, kind: StorageKind): string {
   if (!/^[A-Za-z0-9_]+$/.test(ownerId)) throw new Error("invalid owner id");
@@ -100,6 +102,19 @@ export async function readHead(key: string, n = 16): Promise<Uint8Array> {
 export async function readObject(key: string): Promise<Uint8Array> {
   const r = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
   return r.Body!.transformToByteArray();
+}
+
+/** SHA-256 (hex) of a stored object, streamed: what actually landed, not what was declared. */
+export async function sha256Object(key: string): Promise<string> {
+  const r = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
+  const hash = createHash("sha256");
+  const reader = r.Body!.transformToWebStream().getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    hash.update(value);
+  }
+  return hash.digest("hex");
 }
 
 export async function deleteObject(key: string) {
