@@ -15,29 +15,21 @@ export function OcrHarness() {
     setBoxes([]);
     setSummary(null);
     const t0 = performance.now();
-    const [{ loadPdf, renderPage }, { createBrowserEngine }, { runScan }] = await Promise.all([
-      import("@/lib/ocr/render"),
-      import("@/lib/ocr/engine"),
-      import("@/lib/ocr/pipeline"),
-    ]);
-    const pdf = await loadPdf(await file.arrayBuffer());
-    add(`pdf: ${pdf.doc.numPages} pages`);
-    const engine = await createBrowserEngine("ben", (p) => p === 100 && add("model loaded"));
-    add(`engine: ${engine.size} workers`);
-    try {
-      const s = await runScan({
-        source: { numPages: pdf.doc.numPages, render: (n) => renderPage(pdf.doc, n) },
-        engine,
-        onPage: (p) => {
-          const off = p.voters.filter((v) => v.readSerial !== v.serialNo).length;
-          add(`page ${p.pageNo}: ${p.boxes} boxes, ${off} serial mismatches${p.suspicious ? `, suspicious: ${p.suspicious}` : ""}`);
-          setBoxes((b) => [...b, ...p.voters]);
-        },
-      });
-      setSummary({ ...s, ms: Math.round(performance.now() - t0) });
-    } finally {
-      await engine.terminate();
-      await pdf.destroy();
+    // The same Web Worker scan the app uses, so the time shown is the real one.
+    const { scanInWorker } = await import("@/lib/ocr/scan-client");
+    const r = await scanInWorker({
+      pdfData: await file.arrayBuffer(),
+      lang: "ben",
+      onLoading: (p) => p === 100 && add("model loaded"),
+      onPage: (p) => {
+        const off = p.voters.filter((v) => v.readSerial !== v.serialNo).length;
+        add(`page ${p.pageNo}: ${p.boxes} boxes, ${off} serial mismatches${p.suspicious ? `, suspicious: ${p.suspicious}` : ""}`);
+        setBoxes((b) => [...b, ...p.voters]);
+      },
+    });
+    if (r) {
+      add(`pdf: ${r.numPages} pages`);
+      setSummary({ ...r.summary, ms: Math.round(performance.now() - t0) });
     }
   }
 

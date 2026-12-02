@@ -1,11 +1,13 @@
 // Browser OCR engine: a pool of tesseract.js workers (spec §8: min(4, cores-1)).
 // Worker, WASM core and the Bangla model are self-hosted under /public/tesseract.
 // tesseract.js caches the model in IndexedDB after the first download.
+// Runs inside the scan worker (lib/ocr/scan.worker.ts) as well as on a page.
 
 import type { GrayImage, RgbaImage } from "./image";
 import type { OcrEngine } from "./pipeline";
 
-const BASE = "/tesseract";
+// Absolute: a worker started from a blob: URL would resolve "/tesseract" against blob:.
+const BASE = new URL("/tesseract", globalThis.location.origin).href;
 
 function toImageData(img: GrayImage | RgbaImage): ImageData {
   if (img.data.length === img.width * img.height * 4) {
