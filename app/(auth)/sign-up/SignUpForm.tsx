@@ -46,6 +46,9 @@ export function SignUpForm() {
     if (code === "form_password_length_too_short") return t.auth.shortPassword;
     if (code.startsWith("form_username")) return t.auth.badUsername;
     if (code === "form_param_format_invalid") return param === "username" ? t.auth.badUsername : t.auth.badEmail;
+    // Unmapped: show the general message; in development, say what Clerk said (e.g. a field
+    // the Clerk instance has turned off).
+    if (process.env.NODE_ENV !== "production") console.warn("Clerk sign-up error:", code, param);
     return t.auth.signUpFailed;
   }
 
