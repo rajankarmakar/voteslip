@@ -133,9 +133,11 @@ export function detectGrid(img: RgbaImage, options: GridOptions = {}): GridResul
   let suspicious: string | null = null;
 
   if (boxes.length > 0) {
-    // every row except the last must be full; the last row may be partial
+    // every row except the last must be full; the last row may be partial, even when it is the
+    // page's only row (a list's last page can hold just 1 or 2 boxes). A missing box is still
+    // caught by the cover-page total and the serial order (verify.ts).
     const ragged = boxRows.slice(0, -1).some((r) => r.length !== o.expectedCols);
-    if (ragged || cols !== o.expectedCols) suspicious = `unexpected column count`;
+    if (ragged || cols > o.expectedCols) suspicious = `unexpected column count`;
 
     // Box widths within 15% of the median (spec §10 step 4). Heights legitimately differ
     // between rows (a wrapped address makes a row taller), so they are checked separately.

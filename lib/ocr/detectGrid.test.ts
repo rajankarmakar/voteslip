@@ -96,3 +96,13 @@ test("last row with 2 boxes, and a single-row page", () => {
   expect(detectGrid(page({ rows: 4, lastRowBoxes: 2 })).boxes.length).toBe(11);
   expect(detectGrid(page({ rows: 1, lastRowBoxes: 1 })).boxes.length).toBe(1);
 });
+
+test("a last page may hold any number of voters (1–18), with or without the header", () => {
+  for (const header of [false, true]) {
+    for (let n = 1; n <= (header ? 15 : 18); n++) {
+      const rows = Math.ceil(n / 3);
+      const r = detectGrid(page({ rows, lastRowBoxes: n - 3 * (rows - 1), header }));
+      expect([header, n, r.boxes.length, r.rows, r.suspicious]).toEqual([header, n, n, rows, null]);
+    }
+  }
+});
