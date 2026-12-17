@@ -46,6 +46,10 @@ describe.skipIf(!process.env.UPSTASH_REDIS_REST_URL)("#10 rate limits", () => {
     rl = await import("@/lib/ratelimit");
   });
 
+  test("page saves have room for several full-size lists (one save per page, 2000 pages max)", () => {
+    expect(rl.LIMITS.ocrSave.tokens).toBeGreaterThanOrEqual(2000);
+  });
+
   test("every limit allows exactly its budget, then blocks", async () => {
     for (const [name, { tokens }] of Object.entries(rl.LIMITS) as [keyof typeof rl.LIMITS, { tokens: number }][]) {
       const id = `gate-${name}-${crypto.randomUUID()}`;
