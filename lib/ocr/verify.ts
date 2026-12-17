@@ -12,7 +12,8 @@
 //   following box), or a disagreeing last box, fail the list;
 // - a "মাইগ্রেট হয়েছে" box (no voter, only its serial) takes part in the order check like any
 //   box, but is not a voter: the cover total counts the other boxes only;
-// - the cover page's total, when read, must equal the number of voter boxes; when it cannot be read,
+// - the cover page's total, when read, must equal the number of voter boxes; more boxes than the
+//   total pass when the order holds through a read last box (an empty box kept: an extra slip); when it cannot be read,
 //   the last box's own serial must be read (and, as above, agree), so the list's end is checked;
 // - a page whose layout looked wrong fails the list;
 // - too few readable serials to check the order fails the list.
@@ -64,11 +65,6 @@ export function verifyList(
 
   if (opts.suspiciousPages.length) problems.push({ code: "page_layout", pages: [...new Set(opts.suspiciousPages)].sort((a, b) => a - b) });
 
-  if (opts.expectedCount == null) {
-    if (sorted[sorted.length - 1].readSerial == null) problems.push({ code: "count_unknown" });
-  }
-  else if (opts.expectedCount !== voterCount) problems.push({ code: "count", expected: opts.expectedCount, found: voterCount });
-
   const readable = sorted.filter((r) => r.readSerial != null).length;
   if (readable < sorted.length * MIN_READABLE) problems.push({ code: "unreadable", readable, found: sorted.length });
 
@@ -87,6 +83,18 @@ export function verifyList(
     } else {
       misreads++;
     }
+  }
+
+  // Count. When the order holds through a read last box, every box of the list was found once:
+  // more voter boxes than the cover's total can then only be a box without a voter taken for
+  // one (an extra slip, nobody left out), so it does not stop the list. Fewer still does: a
+  // voter's box taken for an empty one would leave that voter without a slip.
+  const last = sorted[sorted.length - 1];
+  const orderProven = !problems.some((p) => p.code === "order") && sameSerial(last.readSerial, last.serialNo);
+  if (opts.expectedCount == null) {
+    if (last.readSerial == null) problems.push({ code: "count_unknown" });
+  } else if (voterCount < opts.expectedCount || (voterCount > opts.expectedCount && !orderProven)) {
+    problems.push({ code: "count", expected: opts.expectedCount, found: voterCount });
   }
 
   return { ok: problems.length === 0, problems, misreads };

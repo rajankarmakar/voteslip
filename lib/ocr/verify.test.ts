@@ -108,3 +108,16 @@ test("verifyList: padding-zero misreads in a run do not fail the order", () => {
   const rows: ScannedRow[] = Array.from({ length: 12 }, (_, i) => ({ serialNo: i + 1, readSerial: i >= 3 && i <= 6 ? 8000 + i + 1 : i + 1, pageNo: 1 }));
   expect(verifyList(rows, { expectedCount: 12, suspiciousPages: [] })).toEqual({ ok: true, problems: [], misreads: 0 });
 });
+
+test("verifyList: more voter boxes than the cover total pass only when the order is proven to the last box", () => {
+  // 68 boxes, cover says 66: two empty boxes were kept as voters; every serial agrees
+  expect(verifyList(list(68), ok)).toEqual({ ok: true, problems: [], misreads: 0 });
+  // the last box unread: the end is not proven, so the count still stops it
+  const lastUnread = list(68).map((r, i) => (i === 67 ? { ...r, readSerial: null } : r));
+  expect(verifyList(lastUnread, ok).problems).toEqual([{ code: "count", expected: 66, found: 68 }]);
+  // an order problem: the count stops it too
+  const shifted = list(68).map((r, i) => (i >= 40 ? { ...r, readSerial: r.serialNo + 1 } : r));
+  expect(verifyList(shifted, ok).problems).toContainEqual({ code: "count", expected: 66, found: 68 });
+  // fewer than the total always stops it: a voter could be left out
+  expect(verifyList(list(65), ok).problems).toEqual([{ code: "count", expected: 66, found: 65 }]);
+});
