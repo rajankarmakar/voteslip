@@ -53,7 +53,7 @@ async function scan(
       const saved = await saveScanPageAction({
         documentId,
         pageNo: page.pageNo,
-        voters: page.voters.map((v) => ({ serialNo: v.serialNo, readSerial: v.readSerial, bbox: v.bbox })),
+        voters: page.voters.map((v) => ({ serialNo: v.serialNo, readSerial: v.readSerial, migrated: v.migrated, bbox: v.bbox })),
       });
       if (!saved.ok) throw new Error(saved.error);
     },

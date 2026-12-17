@@ -64,7 +64,7 @@ describe.skipIf(!ready)("box scan save", () => {
     expect(await ocr.saveOcrPage(B, page(3, [1, 2, 3]))).toBe(false);
     const r = await rows(A);
     expect(r.map((x) => [x.serialNo, x.readSerial, x.pageNo])).toEqual([[1, 1, 3], [2, 2, 3], [3, 3, 3]]);
-    expect(Object.keys(r[0]).sort()).toEqual(["bbox", "documentId", "id", "ownerId", "pageNo", "readSerial", "serialNo"]);
+    expect(Object.keys(r[0]).sort()).toEqual(["bbox", "documentId", "id", "migrated", "ownerId", "pageNo", "readSerial", "serialNo"]);
     expect(await rows(B)).toEqual([]);
   });
 
@@ -108,5 +108,30 @@ describe.skipIf(!ready)("box scan save", () => {
     expect((await doc()).problem).toBeNull();
     await ocr.saveOcrPage(A, page(3, [1, 2, 3]));
     expect((await finish(3, [3]))?.problem).toContain("বক্সের সারি ঠিকমতো বোঝা যায়নি"); // a bad page layout fails it
+  });
+
+  test("মাইগ্রেট হয়েছে boxes: checked for order, then dropped; the voters are numbered 1..n again", async () => {
+    await ocr.startProcessing(A, docId, true);
+    const migrated = (pageNo: number, serials: number[], gone: number[]) =>
+      v.saveOcrPageSchema.parse({ documentId: docId, pageNo, voters: serials.map((n) => ({ ...box(n), migrated: gone.includes(n) })) });
+    await ocr.saveOcrPage(A, migrated(3, [1, 2, 3, 4], [2]));
+    await ocr.saveOcrPage(A, migrated(4, [5, 6, 7], [7]));
+    // the cover counts voters only: 7 boxes, 2 of them migrated = 5
+    expect(await finish(5)).toEqual({ passed: true, found: 5, expected: 5, misreads: 0, problem: null });
+    const r = await rows(A);
+    expect(r.map((x) => [x.serialNo, x.readSerial, x.pageNo, x.migrated])).toEqual([
+      [1, 1, 3, false],
+      [2, 3, 3, false],
+      [3, 4, 3, false],
+      [4, 5, 4, false],
+      [5, 6, 4, false],
+    ]);
+  });
+
+  test("migrated boxes on a list that fails are kept as scanned (nothing renumbered)", async () => {
+    await ocr.startProcessing(A, docId, true);
+    await ocr.saveOcrPage(A, v.saveOcrPageSchema.parse({ documentId: docId, pageNo: 3, voters: [box(1), { ...box(2), migrated: true }, box(3)] }));
+    expect((await finish(3))?.problem).toContain("৩ জন ভোটার, কিন্তু ২টি বক্স");
+    expect((await rows(A)).map((x) => [x.serialNo, x.migrated])).toEqual([[1, false], [2, true], [3, false]]);
   });
 });

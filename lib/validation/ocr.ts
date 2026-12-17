@@ -11,6 +11,8 @@ export const scannedBoxSchema = z
     serialNo: z.number().int().min(1).max(1_000_000),
     /** read by OCR on the box, for the order check; null if unreadable */
     readSerial: z.number().int().min(1).max(1_000_000).nullable(),
+    /** a "মাইগ্রেট হয়েছে" box (no voter): checked for order, never printed */
+    migrated: z.boolean().default(false),
     bbox: z
       .object({ x: fraction, y: fraction, w: fraction.refine((v) => v > 0), h: fraction.refine((v) => v > 0) })
       .strict()

@@ -14,7 +14,9 @@ import { withNoTenant } from "@/lib/db/tenant";
 
 export const LIMITS = {
   uploadInit: { tokens: 20, windowSec: 3600 },
-  ocrSave: { tokens: 120, windowSec: 3600 },
+  // One save per scanned page, and only while the user's own list is being scanned (uploads above cap the
+  // lists). A big list is 150+ pages, so this has room for a busy hour of full-size lists.
+  ocrSave: { tokens: 4000, windowSec: 3600 },
   settings: { tokens: 60, windowSec: 3600 },
   // Asking for a list's slip PDFs (each new job is real work for the workers).
   slips: { tokens: 60, windowSec: 3600 },

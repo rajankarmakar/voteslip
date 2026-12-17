@@ -1,6 +1,6 @@
 // Parser tests use invented names only (no real voter data in the repo).
 import { expect, test } from "bun:test";
-import { missingSerials, parseExpectedCount, parseSerial } from "./parse";
+import { missingSerials, parseExpectedCount, parseMigrated, parseSerial } from "./parse";
 
 const BOX = `০০৭. নাম: রহিম উদ্দিন
 ভোটার নং: ১২৩৪৫৬৭৮৯০১২
@@ -32,7 +32,39 @@ test("parseExpectedCount reads the cover total", () => {
   expect(parseExpectedCount("সর্বমোট ভোটার সংখ্যা ১৩৭")).toBeNull(); // the combined total is not this list
 });
 
+test("parseExpectedCount: a misread gender word still gives this list's row, never সর্বমোট", () => {
+  const cover = `ভোটার এলাকা বদরপুর সর্বমোট ভোটার সংখ্যা ৬০৫
+ভোটার এলাকার নম্বর ৩২৪০ মোট প্েরুষ ভোটার সংখ্যা ২৯৯
+মোট ০০৬ ভোটার সংখ্যা ০`;
+  expect(parseExpectedCount(cover)).toBe(299);
+  expect(parseExpectedCount("মোট পুরুষ  ভোটার সংখ্যা :  ২৯৯")).toBe(299);
+});
+
+test("parseExpectedCount: labels and values read as two columns give no total, not a stray number", () => {
+  // the browser's page OCR of a real cover: the values are lost, only the ward number follows
+  const cover = `সর্বমোট ভোটার সংখ্যা
+
+মোট পুরুষ ভোটার সংখ্যা
+
+মোট 00 ভোটার সংখ্যা
+
+মোট 10224 ভোটার সংখ্যা
+
+১`;
+  expect(parseExpectedCount(cover)).toBeNull();
+});
+
 test("missingSerials", () => {
   expect(missingSerials([1, 2, 4, 6], 6)).toEqual([3, 5]);
   expect(missingSerials([], 0)).toEqual([]);
+});
+
+test("parseMigrated: a box holding only its serial and মাইগ্রেট হয়েছে; never a voter's box", () => {
+  expect(parseMigrated("০৩৯.\nমাইগ্রেট হয়েছে")).toBe(39);
+  expect(parseMigrated("  ১৭৫.\n\nমাইগ্রেট হয়েছে\n")).toBe(175);
+  expect(parseMigrated("175. মাইগেট হয়েছে")).toBe(175); // a dropped letter
+  expect(parseMigrated(BOX)).toBeNull();
+  expect(parseMigrated("০৩৯. নাম: মাইগ্রেট\nভোটার নং: ১২৩")).toBeNull(); // has a name: a voter
+  expect(parseMigrated("০৩৯.")).toBeNull();
+  expect(parseMigrated("মাইগ্রেট হয়েছে")).toBeNull(); // no serial to check
 });

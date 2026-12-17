@@ -306,6 +306,30 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     expect((await lists.listSavedLists(B, { page: 1, size: 10 }, parseListFilters({ st: "making" }))).total).toBe(0);
   });
 
+  test("generated list: a list whose text changed after its PDF counts and filters as 'no PDF'; design filter", async () => {
+    const view = (f: Record<string, string>) => lists.listSavedLists(A, { page: 1, size: 100 }, parseListFilters(f));
+    const id = await scannedList(A, 4);
+    await slips.requestSlips(A, id);
+    const before = await view({});
+    expect((await view({ st: "making" })).rows.map((r) => r.id)).toContain(id);
+    await lists.updateListDetails(A, id, { ...details, slipLine1: "নতুন শিরোনাম" });
+    expect((await slips.getSlipJob(A, id)).state).toBe("stale");
+    const after = await view({});
+    expect(after.counts.making).toBe(before.counts.making - 1);
+    expect(after.counts.none).toBe(before.counts.none + 1);
+    expect(after.counts.done + after.counts.making + after.counts.none + after.counts.problem).toBe(after.counts.all);
+    expect((await view({ st: "making" })).rows.map((r) => r.id)).not.toContain(id);
+    const none = await view({ st: "none" });
+    expect(none.rows.map((r) => r.id)).toContain(id);
+    expect(none.total).toBe(after.counts.none);
+
+    await lists.updateListDetails(A, id, { ...details, slipLine1: "নতুন শিরোনাম", design: "banner", perPage: 4 });
+    const banner = await view({ design: "banner" });
+    expect(banner.rows.find((r) => r.id === id)).toMatchObject({ design: "banner", perPage: 4 });
+    expect(banner.rows.every((r) => r.design === "banner")).toBe(true);
+    expect((await view({ design: "classic" })).rows.map((r) => r.id)).not.toContain(id);
+  });
+
   test("the home form's slip text becomes the next list's default, other settings kept", async () => {
     const settings = await import("@/lib/data/settings");
     await settings.updateSlipDefaults(B, { slipLine1: "এক", slipLine2: "দুই", slipFooter: "তিন", perPage: 4 });

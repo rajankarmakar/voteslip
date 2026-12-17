@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { describeProblems, verifyList, type ScannedRow } from "./verify";
+import { describeProblems, sameSerial, verifyList, type ScannedRow } from "./verify";
 
 /** n boxes, 18 per page, every serial read correctly. */
 const list = (n: number): ScannedRow[] =>
@@ -49,8 +49,12 @@ describe("verifyList", () => {
     expect(verifyList(rows, ok).ok).toBe(false);
   });
 
-  test("cover total: must be read and must match", () => {
-    expect(verifyList(list(66), { ...ok, expectedCount: null }).problems).toEqual([{ code: "count_unknown" }]);
+  test("cover total: must match when read; unread, the last box's serial must be read", () => {
+    expect(verifyList(list(66), { ...ok, expectedCount: null })).toEqual({ ok: true, problems: [], misreads: 0 });
+    const lastUnread = list(66);
+    lastUnread[65].readSerial = null;
+    expect(verifyList(lastUnread, { ...ok, expectedCount: null }).problems).toEqual([{ code: "count_unknown" }]);
+    expect(verifyList(lastUnread, ok)).toEqual({ ok: true, problems: [], misreads: 0 });
     expect(verifyList(list(66), { ...ok, expectedCount: 67 }).problems).toEqual([{ code: "count", expected: 67, found: 66 }]);
   });
 
@@ -59,6 +63,15 @@ describe("verifyList", () => {
     const rows = list(66).map((r, i) => ({ ...r, readSerial: i % 3 === 0 ? r.readSerial : null }));
     expect(verifyList(rows, ok).problems).toEqual([{ code: "unreadable", readable: 22, found: 66 }]);
     expect(verifyList([], ok)).toEqual({ ok: false, problems: [{ code: "empty" }], misreads: 0 });
+  });
+
+  test("মাইগ্রেট হয়েছে boxes keep the order but are not voters: 308 boxes, 2 migrated = 306", () => {
+    const rows = list(308);
+    rows[38].migrated = true;
+    rows[174].migrated = true;
+    expect(verifyList(rows, { ...ok, expectedCount: 306 })).toEqual({ ok: true, problems: [], misreads: 0 });
+    expect(verifyList(rows, { ...ok, expectedCount: 308 }).problems).toEqual([{ code: "count", expected: 308, found: 306 }]);
+    expect(verifyList(list(3).map((r) => ({ ...r, migrated: true })), { ...ok, expectedCount: 0 }).problems).toEqual([{ code: "empty" }]);
   });
 
   test("positions that are not 1..n are rejected", () => {
@@ -77,4 +90,21 @@ test("describeProblems: one Bangla line each, Bangla digits", () => {
     "তালিকায় ৬৬ জন ভোটার, কিন্তু ৬৫টি বক্স পাওয়া গেছে।",
     "পাতা ৪: ২০ নম্বর জায়গায় ক্রমিক ২১ পাওয়া গেছে — বক্স বাদ পড়েছে বা ক্রম ভুল।",
   ]);
+});
+
+test("sameSerial: a misread padding zero still matches, a shifted serial never does", () => {
+  expect(sameSerial(409, 409)).toBe(true);
+  expect(sameSerial(8409, 409)).toBe(true); // "৮৪০৯" for ০৪০৯
+  expect(sameSerial(8009, 9)).toBe(true); // "৮০০৯" for ০০০৯
+  expect(sameSerial(8809, 9)).toBe(false); // two padding zeros misread
+  expect(sameSerial(8410, 409)).toBe(false); // a shift is not a padding misread
+  expect(sameSerial(8483, 443)).toBe(false); // a digit of the serial misread
+  expect(sameSerial(1409, 1409)).toBe(true);
+  expect(sameSerial(81409, 1409)).toBe(false); // four digits have no padding
+  expect(sameSerial(null, 1)).toBe(false);
+});
+
+test("verifyList: padding-zero misreads in a run do not fail the order", () => {
+  const rows: ScannedRow[] = Array.from({ length: 12 }, (_, i) => ({ serialNo: i + 1, readSerial: i >= 3 && i <= 6 ? 8000 + i + 1 : i + 1, pageNo: 1 }));
+  expect(verifyList(rows, { expectedCount: 12, suspiciousPages: [] })).toEqual({ ok: true, problems: [], misreads: 0 });
 });

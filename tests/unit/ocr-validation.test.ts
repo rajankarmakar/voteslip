@@ -5,7 +5,8 @@ const box = { serialNo: 1, readSerial: 1, bbox: { x: 0.1, y: 0.1, w: 0.3, h: 0.1
 const page = { documentId: crypto.randomUUID(), pageNo: 3, voters: [box] };
 
 test("valid page; an unreadable serial is null", () => {
-  expect(saveOcrPageSchema.parse(page).voters[0]).toEqual(box);
+  expect(saveOcrPageSchema.parse(page).voters[0]).toEqual({ ...box, migrated: false });
+  expect(saveOcrPageSchema.parse({ ...page, voters: [{ ...box, migrated: true }] }).voters[0].migrated).toBe(true);
   expect(saveOcrPageSchema.parse({ ...page, voters: [{ ...box, readSerial: null }] }).voters[0].readSerial).toBeNull();
 });
 

@@ -1,10 +1,11 @@
 import "server-only";
-import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { audit } from "@/lib/audit";
 import { files, voterDocuments, voters, type Bbox } from "@/lib/db/schema";
 import { layoutPart, partsFor } from "@/lib/slips/order";
 import { withNoTenant, withUser } from "@/lib/db/tenant";
 import { presignGet } from "@/lib/r2";
+import { staleOf } from "@/lib/data/slips";
 import { clampPage, offsetOf, type Paging } from "@/lib/pagination";
 import type { ListFilters, ListState } from "@/lib/validation/documents";
 import type { ListDetails } from "@/lib/validation/slip";
@@ -142,6 +143,7 @@ export type HomeRow = {
   wardNo: number | null;
   gender: "male" | "female";
   perPage: 4 | 6;
+  design: SlipDesign;
   status: (typeof voterDocuments.$inferSelect)["status"];
   /** Why the list's check failed (status 'failed'). */
   problem: string | null;
@@ -155,7 +157,7 @@ export function likeLiteral(s: string) {
 }
 
 // What the database knows of each list's PDF, for filtering. "লেখা বদলেছে" (stale) is worked out
-// from fingerprints in lib/data/slips, so a stale list counts under its stored job state here.
+// from fingerprints in lib/data/slips (staleOf); listSavedLists moves those lists to 'none'.
 // Correlated sub-queries name the outer table in full: a bare ${voterDocuments.id} renders as "id",
 // which Postgres would read as the sub-query's own id column.
 const jobStatus = sql`(select j.status from slip_jobs j where j.document_id = voter_documents.id limit 1)`;
@@ -178,6 +180,7 @@ export async function listSavedLists(userId: string, paging: Paging, f: ListFilt
   const base: SQL[] = [eq(voterDocuments.ownerId, userId), ne(voterDocuments.status, "pending")];
   if (f.ward) base.push(eq(voterDocuments.wardNo, f.ward));
   if (f.gender) base.push(eq(voterDocuments.gender, f.gender));
+  if (f.design) base.push(eq(voterDocuments.design, f.design));
   if (f.since === "today") base.push(sql`${voterDocuments.createdAt} >= (date_trunc('day', now() at time zone 'Asia/Dhaka') at time zone 'Asia/Dhaka')`);
   if (f.since === "7d") base.push(sql`${voterDocuments.createdAt} >= now() - interval '7 days'`);
   if (f.since === "30d") base.push(sql`${voterDocuments.createdAt} >= now() - interval '30 days'`);
@@ -185,7 +188,6 @@ export async function listSavedLists(userId: string, paging: Paging, f: ListFilt
     const pat = likeLiteral(f.q);
     base.push(or(ilike(voterDocuments.areaName, pat), ilike(voterDocuments.centerName, pat), ilike(voterDocuments.fileName, pat))!);
   }
-  const where = f.st ? and(...base, sql`${stateOf} = ${f.st}`) : and(...base);
   const dir = f.dir === "asc" ? asc : desc;
   const order = {
     date: [dir(voterDocuments.createdAt)],
@@ -205,6 +207,25 @@ export async function listSavedLists(userId: string, paging: Paging, f: ListFilt
       counts[r.state] += r.n;
       counts.all += r.n;
     }
+    // A PDF made before the list's text or design changed is shown as "make again": it counts
+    // and filters as 'none', whatever its stored job state.
+    const withJob = await tx
+      .select({ id: voterDocuments.id, state: stateOf })
+      .from(voterDocuments)
+      .where(and(...base, eq(voterDocuments.status, "ocr_done"), sql`exists (select 1 from slip_jobs j where j.document_id = voter_documents.id)`));
+    const stale = await staleOf(tx, userId, withJob.map((r) => r.id));
+    for (const r of withJob) {
+      if (!stale.has(r.id) || r.state === "none") continue;
+      counts[r.state] -= 1;
+      counts.none += 1;
+    }
+    const staleIds = [...stale];
+    const notStale = staleIds.length ? notInArray(voterDocuments.id, staleIds) : undefined;
+    const where = !f.st
+      ? and(...base)
+      : f.st === "none" && staleIds.length
+        ? and(...base, or(sql`${stateOf} = 'none'`, inArray(voterDocuments.id, staleIds)))
+        : and(...base, sql`${stateOf} = ${f.st}`, notStale);
     const total = f.st ? counts[f.st] : counts.all;
     const p = clampPage(paging, total);
     const rows = await tx
@@ -216,6 +237,7 @@ export async function listSavedLists(userId: string, paging: Paging, f: ListFilt
         wardNo: voterDocuments.wardNo,
         gender: voterDocuments.gender,
         perPage: voterDocuments.perPage,
+        design: voterDocuments.design,
         status: voterDocuments.status,
         problem: voterDocuments.problem,
         voterCount,

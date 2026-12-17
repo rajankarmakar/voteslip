@@ -5,16 +5,20 @@
 // read out of order would put slips out of sequence or leave a voter out. Each box's position
 // gives its serial (1, 2, 3 …); the serial OCR read off the box is the independent check:
 //
+// - a read with one misread padding zero ("৮৪০৯" for ০৪০৯) agrees (see sameSerial);
 // - a single box whose read serial disagrees while its neighbours agree is an OCR misread of
 //   that number (tolerated, counted);
 // - two or more boxes in a row that disagree (a missing, extra or swapped box shifts every
 //   following box), or a disagreeing last box, fail the list;
-// - the cover page's total must be readable and equal the number of boxes;
+// - a "মাইগ্রেট হয়েছে" box (no voter, only its serial) takes part in the order check like any
+//   box, but is not a voter: the cover total counts the other boxes only;
+// - the cover page's total, when read, must equal the number of voter boxes; when it cannot be read,
+//   the last box's own serial must be read (and, as above, agree), so the list's end is checked;
 // - a page whose layout looked wrong fails the list;
 // - too few readable serials to check the order fails the list.
 // A failed list gets no PDF; the user uploads a clearer file.
 
-export type ScannedRow = { serialNo: number; readSerial: number | null; pageNo: number };
+export type ScannedRow = { serialNo: number; readSerial: number | null; pageNo: number; migrated?: boolean };
 
 export type Problem =
   | { code: "empty" }
@@ -27,6 +31,22 @@ export type Problem =
 
 export type Verdict = { ok: boolean; problems: Problem[]; misreads: number };
 
+/**
+ * Does a read serial match the box's position? The list prints serials zero-padded to four
+ * digits ("০৪০৯"), and OCR can misread one padding "০" as another digit ("৮৪০৯" → 8409). Such a
+ * read still matches: only a padding zero differs, never a digit of the serial itself, so a
+ * missing or extra box (which shifts the serial by one or more) never passes as a match.
+ */
+export function sameSerial(read: number | null, serial: number): boolean {
+  if (read == null) return false;
+  if (read === serial) return true;
+  const want = String(serial);
+  const pad = 4 - want.length;
+  const got = String(read);
+  if (pad <= 0 || got.length !== 4 || !got.endsWith(want)) return false;
+  return [...got.slice(0, pad)].filter((d) => d !== "0").length === 1;
+}
+
 /** Below this share of readable serials the order cannot be checked. */
 export const MIN_READABLE = 0.8;
 
@@ -37,21 +57,24 @@ export function verifyList(
   const problems: Problem[] = [];
   const sorted = [...rows].sort((a, b) => a.serialNo - b.serialNo);
 
-  if (sorted.length === 0) return { ok: false, problems: [{ code: "empty" }], misreads: 0 };
+  const voterCount = sorted.filter((r) => !r.migrated).length;
+  if (voterCount === 0) return { ok: false, problems: [{ code: "empty" }], misreads: 0 };
   // positions must be exactly 1..n (the server stores what the scan assigned; guard anyway)
   if (sorted.some((r, i) => r.serialNo !== i + 1)) problems.push({ code: "serials" });
 
   if (opts.suspiciousPages.length) problems.push({ code: "page_layout", pages: [...new Set(opts.suspiciousPages)].sort((a, b) => a - b) });
 
-  if (opts.expectedCount == null) problems.push({ code: "count_unknown" });
-  else if (opts.expectedCount !== sorted.length) problems.push({ code: "count", expected: opts.expectedCount, found: sorted.length });
+  if (opts.expectedCount == null) {
+    if (sorted[sorted.length - 1].readSerial == null) problems.push({ code: "count_unknown" });
+  }
+  else if (opts.expectedCount !== voterCount) problems.push({ code: "count", expected: opts.expectedCount, found: voterCount });
 
   const readable = sorted.filter((r) => r.readSerial != null).length;
   if (readable < sorted.length * MIN_READABLE) problems.push({ code: "unreadable", readable, found: sorted.length });
 
   // Order: look at readable boxes only, in position order.
   const read = sorted.filter((r) => r.readSerial != null);
-  const bad = read.map((r) => r.readSerial !== r.serialNo);
+  const bad = read.map((r) => !sameSerial(r.readSerial, r.serialNo));
   let misreads = 0;
   for (let i = 0; i < read.length; i++) {
     if (!bad[i]) continue;
@@ -81,7 +104,7 @@ export function describeProblems(problems: Problem[]): string {
         case "page_layout":
           return `পাতা ${p.pages.map(bn).join(", ")}: বক্সের সারি ঠিকমতো বোঝা যায়নি।`;
         case "count_unknown":
-          return "প্রথম পাতার মোট ভোটার সংখ্যা পড়া যায়নি, তাই সব ভোটার পাওয়া গেছে কিনা নিশ্চিত নয়।";
+          return "প্রথম পাতার মোট ভোটার সংখ্যা ও শেষ বক্সের ক্রমিক — কোনোটিই পড়া যায়নি, তাই সব ভোটার পাওয়া গেছে কিনা নিশ্চিত নয়।";
         case "count":
           return `তালিকায় ${bn(p.expected)} জন ভোটার, কিন্তু ${bn(p.found)}টি বক্স পাওয়া গেছে।`;
         case "unreadable":

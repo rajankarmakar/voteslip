@@ -160,7 +160,7 @@ describe.skipIf(!ownerUrl)("tenant isolation (RLS)", () => {
   test("voters hold box positions and serials only: no voter text column exists (migration 0012)", async () => {
     const cols = await owner`select column_name from information_schema.columns
       where table_schema = 'public' and table_name = 'voters' order by column_name`;
-    expect(cols.map((c) => c.column_name)).toEqual(["bbox", "document_id", "id", "owner_id", "page_no", "read_serial", "serial_no"]);
+    expect(cols.map((c) => c.column_name)).toEqual(["bbox", "document_id", "id", "migrated", "owner_id", "page_no", "read_serial", "serial_no"]);
   });
 
   test("removed features' tables are gone (migration 0011)", async () => {

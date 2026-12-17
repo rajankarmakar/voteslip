@@ -62,7 +62,7 @@ export default async function GeneratedPage({ searchParams }: PageProps<"/genera
       return [k, href({ sort: k === "date" ? null : k, dir: k === "date" && dir === "desc" ? null : dir })];
     }),
   ) as Record<ListSort, string>;
-  const filtered = Boolean(f.q || f.ward || f.gender || f.since || f.st);
+  const filtered = Boolean(f.q || f.ward || f.gender || f.design || f.since || f.st);
 
   return (
     <>

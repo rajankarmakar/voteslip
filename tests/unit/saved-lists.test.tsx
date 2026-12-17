@@ -41,6 +41,7 @@ const row = (i: number, patch: Partial<HomeRow> = {}): HomeRow => ({
   wardNo: 9,
   gender: "female",
   perPage: 6,
+  design: "classic",
   status: "ocr_done",
   problem: null,
   voterCount: 287,
@@ -62,7 +63,7 @@ test("each state shows its own action; markup in typed text stays text", () => {
   const rows = [
     row(1, { areaName: XSS, centerName: XSS }),
     row(2),
-    row(3, { perPage: 4 }),
+    row(3, { perPage: 4, design: "banner" }),
     row(4),
     row(5, { status: "uploaded", voterCount: 0 }),
     row(6, { status: "failed", problem: "ক্রমিক ১২ পাওয়া যায়নি" }),
@@ -71,6 +72,9 @@ test("each state shows its own action; markup in typed text stays text", () => {
   expect(html).not.toContain("<img src=x");
   expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
   expect(html).toContain("২৮৭"); // Bangla digits
+  expect(html).toContain("ডিজাইন ও প্রতি পাতায়");
+  expect(html).toContain("ছবির ব্যানার");
+  expect(html).toContain("QR কোডসহ");
   expect(html).toContain("ডাউনলোড");
   expect(html).toContain("তৈরি হচ্ছে ৫০%");
   expect(html).toContain("লেখা বদলেছে");
