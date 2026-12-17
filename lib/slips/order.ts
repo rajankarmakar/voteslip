@@ -1,6 +1,7 @@
 // Cut-and-stack slip order. Pure functions: no database, no I/O.
 //
-// A printed sheet holds k slips (k = 6: 2 columns × 3 rows; k = 4: 2 × 2). Slots are numbered
+// A printed sheet holds k slips (k = 6: 2 columns × 3 rows; k = 4: 2 × 2; the banner design:
+// 3 columns × 2 rows). Slots are numbered
 // column by column: down the left column, then down the right one (slot 0 = top left).
 // The whole stack of P sheets is cut at once, so each slot becomes one pile. For the piles,
 // laid one after another (pile of slot 0 first), to run in list order, slot s of sheet p must
@@ -32,11 +33,15 @@ function assertPerPage(k: number): asserts k is SlipsPerPage {
   if (!isSlipsPerPage(k)) throw new Error(`invalid slips per page: ${k}`);
 }
 
-/** Where slot `slot` sits on the sheet: column 0 or 1, row from the top. */
-export function slotPosition(perPage: SlipsPerPage, slot: number): { col: number; row: number } {
+/**
+ * Where slot `slot` sits on the sheet: column from the left, row from the top. Slots run down
+ * each column first. `rows` defaults to the 2-column sheet; the banner design (lib/pdf/banner)
+ * puts its 6 slips in 3 columns × 2 rows, so it passes 2.
+ */
+export function slotPosition(perPage: SlipsPerPage, slot: number, rows = rowsOf(perPage)): { col: number; row: number } {
   assertPerPage(perPage);
   if (!Number.isInteger(slot) || slot < 0 || slot >= perPage) throw new Error(`invalid slot: ${slot}`);
-  const rows = rowsOf(perPage);
+  if (!Number.isInteger(rows) || rows < 1 || perPage % rows !== 0) throw new Error(`invalid rows: ${rows}`);
   return { col: Math.floor(slot / rows), row: slot % rows };
 }
 

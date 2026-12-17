@@ -96,6 +96,18 @@ describe("slot positions: column by column", () => {
       { col: 0, row: 0 }, { col: 0, row: 1 }, { col: 1, row: 0 }, { col: 1, row: 1 },
     ]);
   });
+  test("banner design: 3 columns × 2 rows", () => {
+    expect([0, 1, 2, 3, 4, 5].map((s) => slotPosition(6, s, 2))).toEqual([
+      { col: 0, row: 0 }, { col: 0, row: 1 }, { col: 1, row: 0 },
+      { col: 1, row: 1 }, { col: 2, row: 0 }, { col: 2, row: 1 },
+    ]);
+    expect(() => slotPosition(6, 0, 4)).toThrow();
+  });
+  test("banner design, 1841 voters: sheet 1 reads 1, 308, 615 over 308, 615… as the sample", () => {
+    // 1841 voters → 307 sheets; top row: slots 0, 2, 4; bottom row: slots 1, 3, 5.
+    const first = layoutSheets(1841, 6)[0].map((i) => (i ?? -1) + 1);
+    expect(first).toEqual([1, 308, 615, 922, 1229, 1536]);
+  });
 });
 
 describe("parts of 500 sheets", () => {

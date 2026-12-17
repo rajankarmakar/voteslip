@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { ipHash } from "@/lib/audit";
 import { deleteDocument } from "@/lib/data/documents";
 import { deleteFile, listGallery, type DeleteFileResult, type GalleryItem } from "@/lib/data/files";
-import { getListDetails, scanState, updateListDetails, type ListDetailsView } from "@/lib/data/lists";
+import { firstSheet, getListDetails, scanState, updateListDetails, type FirstSheet, type ListDetailsView } from "@/lib/data/lists";
 import { finishProcessing, saveOcrPage, startProcessing } from "@/lib/data/ocr";
 import { updateSlipDefaults } from "@/lib/data/settings";
 import { getSlipJobs, requestSlips, slipDownloads, type SlipDownload, type SlipJobView } from "@/lib/data/slips";
@@ -106,6 +106,16 @@ export async function listDetailsAction(raw: unknown): Promise<ListDetailsView |
   const id = documentIdSchema.safeParse(raw);
   if (!id.success) return null;
   return getListDetails(userId, id.data);
+}
+
+/** The banner design's preview: the first printed sheet's voter boxes (positions only). */
+const firstSheetSchema = z.object({ documentId: z.uuid(), perPage: z.union([z.literal(4), z.literal(6)]) }).strict();
+
+export async function firstSheetAction(raw: unknown): Promise<FirstSheet | null> {
+  const userId = await requireUser();
+  const p = firstSheetSchema.safeParse(raw);
+  if (!p.success) return null;
+  return firstSheet(userId, p.data.documentId, p.data.perPage);
 }
 
 const saveListSchema = z.object({ documentId: z.uuid(), details: z.unknown() }).strict();

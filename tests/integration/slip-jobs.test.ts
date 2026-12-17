@@ -64,6 +64,17 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     throw new Error("queue did not drain");
   }
 
+  const sourceKey = async (user: string, documentId: string) => {
+    const [r] = await tenant.withUser(user, (tx) =>
+      tx
+        .select({ key: s.files.r2Key })
+        .from(s.voterDocuments)
+        .innerJoin(s.files, drizzle.eq(s.files.id, s.voterDocuments.fileId))
+        .where(drizzle.eq(s.voterDocuments.id, documentId)),
+    );
+    return r.key;
+  };
+
   const jobRow = async (user: string, documentId: string) => {
     const [j] = await tenant.withUser(user, (tx) =>
       tx.select().from(s.slipJobs).where(drizzle.eq(s.slipJobs.documentId, documentId)),
@@ -215,6 +226,58 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
       tx.update(s.voterDocuments).set({ posterFileId: null, slipFooter: "বদলানো লেখা" }).where(drizzle.eq(s.voterDocuments.id, ready)),
     );
     expect((await slips.getSlipJobs(A, [ready]))[ready]).toEqual({ state: "stale" });
+  });
+
+  test("banner design: prints the list's picture; a picture change makes it stale; classic keys unchanged", async () => {
+    const id = await scannedList(A, 14);
+    // classic first: the spec has no design and hashes as before migration 0018
+    await slips.requestSlips(A, id);
+    const classic = await jobRow(A, id);
+    expect(classic.spec.design).toBeUndefined();
+    // (jsonb reorders keys, so the text is rebuilt in the order the server writes it)
+    const t = classic.spec.text;
+    const text = { line1: t.line1, line2: t.line2, footer: t.footer, centerName: t.centerName, areaName: t.areaName, wardNo: t.wardNo, digits: t.digits };
+    expect(classic.fingerprint).toBe(slips.fingerprint({ perPage: 6, text, qrUrl: classic.spec.qrUrl }, await sourceKey(A, id), 14));
+    await drain();
+
+    const { createCanvas } = await import("@napi-rs/canvas");
+    const jpeg = (gray: string) => {
+      const c = createCanvas(300, 150);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = gray;
+      ctx.fillRect(0, 0, 300, 150);
+      return new Uint8Array(c.toBuffer("image/jpeg"));
+    };
+    const pic = await uploadFile(A, jpeg("#444"), "image", "banner.jpg");
+    expect(await up.setListPoster(A, id, pic)).toBe(true);
+    expect(await slips.getSlipJob(A, id)).toMatchObject({ state: "done" }); // classic never prints it
+
+    // the banner design at 4 per page: 2 × 2 on A4 portrait
+    const { listDetailsSchema } = await import("@/lib/validation/slip");
+    const d = listDetailsSchema.parse({ ...details, perPage: 4, design: "banner" });
+    await lists.updateListDetails(A, id, d);
+    expect(await slips.getSlipJob(A, id)).toEqual({ state: "stale" });
+    await slips.requestSlips(A, id);
+    const job = await jobRow(A, id);
+    expect(job.spec).toMatchObject({ design: "banner", perPage: 4 });
+    expect(job.spec.pictureKey).toBeTruthy();
+    expect(await drain()).toEqual(["done"]);
+    const [key] = await partKeys(A, id);
+    const pdf = await PDFDocument.load(await r2.readObject(key));
+    expect(pdf.getPageCount()).toBe(4); // 14 voters, 4 per page
+    expect(pdf.getPage(0).getHeight()).toBeGreaterThan(pdf.getPage(0).getWidth()); // portrait
+
+    // a different picture is printed differently: stale again
+    const other = await uploadFile(A, jpeg("#888"), "image", "other.jpg");
+    expect(await up.setListPoster(A, id, other)).toBe(true);
+    expect(await slips.getSlipJob(A, id)).toEqual({ state: "stale" });
+
+    // the first sheet for the preview: positions only, in cut-and-stack order (14 voters → 3 sheets)
+    const sheet = await lists.firstSheet(A, id);
+    expect(sheet?.total).toBe(14);
+    expect(sheet?.slots.map((v) => v?.serialNo ?? null)).toEqual([1, 4, 7, 10, 13, null]);
+    expect((await lists.firstSheet(A, id, 4))?.slots.map((v) => v?.serialNo ?? null)).toEqual([1, 5, 9, 13]);
+    expect(await lists.firstSheet(B, id)).toBeNull();
   });
 
   test("home rows: own lists only, newest first, with voter counts and gender", async () => {

@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n/client";
 import { SLIP_LIMITS } from "@/lib/validation/slip";
 import { listDetailsAction, saveListAction, setPosterAction } from "../actions";
 import { FilePicker } from "./FilePicker";
+import { BannerPreview, useFirstSheet } from "./BannerPreview";
 import { SlipPreview } from "./SlipPreview";
 import { WardInput, wardValue } from "./WardInput";
 import { preparePoster, problemText, uploadError, uploadPoster } from "./upload";
@@ -22,6 +23,7 @@ type Form = {
   slipLine2: string;
   slipFooter: string;
   perPage: 4 | 6;
+  design: "classic" | "banner";
 };
 
 /** A saved list's own details and poster. Saving makes its slip PDF stale (made again on ask). */
@@ -53,6 +55,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
           slipLine2: d.slipLine2,
           slipFooter: d.slipFooter,
           perPage: d.perPage,
+          design: d.design,
         });
       })
       .catch(() => live && setLoaded(null));
@@ -60,6 +63,9 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
       live = false;
     };
   }, [documentId]);
+
+  // the banner design's preview: the real first sheet (null until cut, or when the list is unchecked)
+  const sheet = useFirstSheet(form?.design === "banner" ? documentId : null, true, form?.perPage ?? 6);
 
   if (loaded === undefined) return <p className="sub">{t.common.loading}</p>;
   if (!loaded || !form) return <p className="text-red-700">{t.editor.notFound}</p>;
@@ -115,6 +121,15 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
     router.refresh();
   }
 
+  const previewText = {
+    line1: form.slipLine1,
+    line2: form.slipLine2,
+    footer: form.slipFooter,
+    centerName: form.centerName,
+    areaName: form.areaName,
+    wardNo: wardValue(form.wardNo),
+  };
+
   const field = (label: string, key: "centerName" | "areaName" | "slipLine1" | "slipLine2" | "slipFooter", max: number, wide = false) => (
     <label className={`lbl ${wide ? "sm:col-span-2" : ""}`}>
       {label}
@@ -142,12 +157,20 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
           </select>
         </label>
         <fieldset className="flex flex-col gap-2">
-          <legend className="lbl pb-1">{t.common.perPage}</legend>
-          <div className="flex gap-4">
+          <legend className="lbl pb-1">{t.common.design}</legend>
+          <div className="flex flex-wrap gap-x-4">
+            {(["classic", "banner"] as const).map((d) => (
+              <label key={d} className="flex min-h-11 items-center gap-2">
+                <input type="radio" name={`design-${documentId}`} checked={form.design === d} onChange={() => set({ design: d })} />
+                {t.common.designName(d)}
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-x-4">
             {([6, 4] as const).map((k) => (
               <label key={k} className="flex min-h-11 items-center gap-2">
                 <input type="radio" name={`per-${documentId}`} checked={form.perPage === k} onChange={() => set({ perPage: k })} />
-                {t.common.perPageN(k)}
+                {form.design === "banner" ? t.common.bannerPerPageN(k) : t.common.perPageN(k)}
               </label>
             ))}
           </div>
@@ -198,20 +221,12 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
         </div>
       </div>
       <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-2">
-        <div className="sub text-[14px] font-semibold">{t.common.sample}</div>
-        <SlipPreview
-          text={{
-            line1: form.slipLine1,
-            line2: form.slipLine2,
-            footer: form.slipFooter,
-            centerName: form.centerName,
-            areaName: form.areaName,
-            wardNo: wardValue(form.wardNo),
-          }}
-          perPage={form.perPage}
-          digits={digits}
-          width={360}
-        />
+        <div className="sub text-[14px] font-semibold">{form.design === "banner" ? t.common.firstPage : t.common.sample}</div>
+        {form.design === "banner" ? (
+          <BannerPreview text={previewText} digits={digits} pictureUrl={posterUrl} boxes={sheet} perPage={form.perPage} maxWidth={420} />
+        ) : (
+          <SlipPreview text={previewText} perPage={form.perPage} digits={digits} width={360} />
+        )}
         <p className="sub text-[13px]">
           {t.editor.qrAddress}{" "}
           <a href={`/p/${loaded.qrCode}`} target="_blank" rel="noopener">

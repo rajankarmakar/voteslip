@@ -43,6 +43,8 @@ export const DEFAULT_LIST_PLACE = {
 
 const optionalLine = (max: number) => oneLine(max).transform((s) => s || null);
 
+export const SLIP_DESIGNS = ["classic", "banner"] as const;
+
 /** One list's details form. Ward: 1–99, or "" / null for none. */
 export const listDetailsSchema = z
   .object({
@@ -54,6 +56,8 @@ export const listDetailsSchema = z
       .transform((v) => (v === "" || v === null ? null : v)),
     /** Only for the list's own label (মহিলা/পুরুষ); not printed. Absent = unchanged. */
     gender: z.enum(["male", "female"]).optional(),
+    /** Absent = unchanged. */
+    design: z.enum(SLIP_DESIGNS).optional(),
   })
   .strict();
 

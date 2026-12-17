@@ -72,13 +72,16 @@ export async function runOnePart(log: (m: string) => void = () => {}): Promise<S
       if (!list[i]) throw new Error(`serial ${i + 1} has no box`);
     }
 
-    // Jobs asked for before the poster left the slip still carry a posterKey: ignored.
-    const { perPage, text, qrUrl } = work.spec;
+    // Jobs asked for before the poster left the slip still carry a posterKey: ignored. Only the
+    // banner design (migration 0018) prints a picture, named by its own pictureKey.
+    const { perPage, text, qrUrl, design, pictureKey } = work.spec;
+    const picture = design === "banner" && pictureKey ? await readObject(pictureKey) : null;
     const pdf = await composePart(
       await source(work.sourceKey),
       list,
-      { perPage, text, qrUrl },
+      { perPage, text, qrUrl, design: design ?? "classic" },
       { part, start: work.start, count: work.count, sheets: sheetsFor(work.count, perPage) },
+      picture,
     );
     const key = slipPartKey(owner, work.documentId, jobId, part);
     await putObject(key, pdf, "application/pdf");

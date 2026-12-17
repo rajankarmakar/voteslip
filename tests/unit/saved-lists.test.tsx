@@ -16,7 +16,7 @@ const never = async () => {
 mock.module("@/app/(app)/actions", () =>
   Object.fromEntries(
     [
-      "startScanAction", "saveScanPageAction", "finishScanAction", "listDetailsAction", "saveListAction",
+      "startScanAction", "saveScanPageAction", "finishScanAction", "listDetailsAction", "firstSheetAction", "saveListAction",
       "saveDefaultsAction", "setPosterAction", "createListAction", "galleryAction", "deleteFileAction", "deleteListAction", "requestSlipsAction", "slipJobsAction",
       "slipDownloadsAction",
     ].map((k) => [k, never]),
@@ -128,4 +128,30 @@ test("new slip form: 6 per page starts selected (even if 4 was saved); only the 
   // no list yet: the button waits for one, and says so
   expect(html).toMatch(/<button type="button" class="btn self-start[^"]*"[^>]*disabled=""[^>]*>পিডিএফ তৈরি করুন<\/button>/);
   expect(html).toContain("শুধু ভোটার তালিকা দিন");
+});
+
+test("banner preview: a whole first sheet of 6, picture or text banner, real boxes once cut, empty slots left out", async () => {
+  const { BannerPreview } = await import("@/app/(app)/home/BannerPreview");
+  const text = { line1: XSS, line2: "দ্বিতীয়", footer: "নিচে", centerName: "কেন্দ্র", areaName: "এলাকা", wardNo: 9 };
+  const placeholders = renderToStaticMarkup(<BannerPreview text={text} digits="bn" pictureUrl={null} boxes={null} perPage={6} />);
+  expect(placeholders).not.toContain("<img src=x");
+  expect(placeholders.match(/ভোটারের বক্স — তালিকা থেকে হুবহু/g)).toHaveLength(6);
+  expect(placeholders.match(/ওয়ার্ড: ০৯/g)).toHaveLength(6);
+  expect(placeholders).toContain("দ্বিতীয়"); // no picture: the lines stand in the banner
+
+  const cut = renderToStaticMarkup(
+    <BannerPreview text={text} digits="bn" pictureUrl="blob:pic" boxes={{ total: 5, slots: ["blob:1", "blob:2", "blob:3", "blob:4", "blob:5", null] }} perPage={6} />,
+  );
+  expect(cut.match(/src="blob:pic"/g)).toHaveLength(5);
+  expect(cut).toContain('src="blob:5"');
+  expect(cut).not.toContain("ভোটারের বক্স");
+  expect(cut).not.toContain("দ্বিতীয়"); // the picture replaces the text banner
+});
+
+test("banner preview at 4 per page: four slips on a portrait sheet", async () => {
+  const { BannerPreview } = await import("@/app/(app)/home/BannerPreview");
+  const text = { line1: "এক", line2: "দুই", footer: "", centerName: "কেন্দ্র", areaName: "এলাকা", wardNo: 1 };
+  const html = renderToStaticMarkup(<BannerPreview text={text} digits="bn" pictureUrl={null} boxes={null} perPage={4} />);
+  expect(html.match(/ভোটারের বক্স — তালিকা থেকে হুবহু/g)).toHaveLength(4);
+  expect(html).toContain("width:2100px;height:2970px"); // A4 portrait
 });
