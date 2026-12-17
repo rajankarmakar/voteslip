@@ -2,6 +2,7 @@
 // db/migrations/*.sql (hand-written). Keep both in sync.
 import {
   bigint,
+  boolean,
   integer,
   jsonb,
   pgEnum,
@@ -94,6 +95,8 @@ export const voters = pgTable("voters", {
   readSerial: integer("read_serial"),
   pageNo: integer("page_no").notNull(),
   bbox: jsonb("bbox").$type<Bbox>().notNull(),
+  /** A "মাইগ্রেট হয়েছে" box: kept for the order check while scanning, dropped when it passes. */
+  migrated: boolean("migrated").notNull().default(false),
 });
 
 export type FileKind = "pdf" | "image";

@@ -69,11 +69,35 @@ export function parseSerial(text: string): number | null {
   return null;
 }
 
-/** Expected total from the cover page text, e.g. "মোট পুরুষ ভোটার সংখ্যা ৬৬". */
+/**
+ * A box that holds no voter, only its serial and "মাইগ্রেট হয়েছে" (the voter moved away): its
+ * serial, or null for any other box. A box with a name or voter number is never one.
+ */
+export function parseMigrated(text: string): number | null {
+  const t = toAsciiDigits(text.normalize("NFC"));
+  if (/নাম|ভোটার|পিতা|মাতা/.test(t) || !/মাইগ|গ্রেট/.test(t)) return null;
+  const m = t.match(/(\d{1,6})/);
+  return m && Number(m[1]) >= 1 ? Number(m[1]) : null;
+}
+
+/**
+ * Expected total from the cover page text, e.g. "মোট পুরুষ ভোটার সংখ্যা ৬৬". The number must be
+ * on the label's own line: OCR can read the cover's labels and values as two columns, and a
+ * number from another line (the ward number) would be a wrong total.
+ */
 export function parseExpectedCount(coverText: string): number | null {
-  const t = toAsciiDigits(coverText.normalize("NFC")).replace(/\s+/g, " ");
-  const m = t.match(/মোট\s*(?:পুরুষ|মহিলা|হিজড়া)\s*ভোটার\s*সংখ্যা\s*[:ঃ]?\s*(\d{1,6})/);
-  return m ? Number(m[1]) : null;
+  const lines = toAsciiDigits(coverText.normalize("NFC"))
+    .split("\n")
+    .map((l) => l.replace(/\s+/g, " "));
+  for (const l of lines) {
+    const m = l.match(/মোট ?(?:পুরুষ|মহিলা|হিজড়া) ?ভোটার ?সংখ্যা ?[:ঃ]? ?(\d{1,6})/);
+    if (m) return Number(m[1]);
+  }
+  // The gender word misread ("প্েরুষ", "০০৬"): any one word between মোট and ভোটার. সর্বমোট (the
+  // combined total) has no word there, so it never matches. The list's own row is the largest;
+  // the others (হিজড়া …) are usually 0. A wrong pick fails the count check, never passes it.
+  const all = lines.flatMap((l) => [...l.matchAll(/(?:^|\s)মোট \S{1,12} ভোটার ?সংখ্যা ?[:ঃ]? ?(\d{1,6})/g)].map((x) => Number(x[1])));
+  return all.length ? Math.max(...all) : null;
 }
 
 /** Serials that should exist (1..expected) but were not found. */

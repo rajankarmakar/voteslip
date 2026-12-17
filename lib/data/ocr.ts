@@ -107,6 +107,7 @@ export async function saveOcrPage(userId: string, input: SaveOcrPage): Promise<b
           pageNo: input.pageNo,
           serialNo: v.serialNo,
           readSerial: v.readSerial,
+          migrated: v.migrated,
           bbox: v.bbox,
         })),
       );
@@ -118,24 +119,37 @@ export async function saveOcrPage(userId: string, input: SaveOcrPage): Promise<b
 /**
  * End of a scan: the server checks the stored boxes itself (lib/ocr/verify): order, count
  * against the cover total, page layout. A list that passes is 'ocr_done' (ready to print);
- * one that does not is 'failed' with the reason, and is never printed.
+ * one that does not is 'failed' with the reason, and is never printed. When it passes, its
+ * "মাইগ্রেট হয়েছে" boxes are dropped and the voters numbered 1..n again: printing, previews
+ * and counts only ever see voters.
  */
 export async function finishProcessing(userId: string, input: FinishOcr, ip?: string | null) {
   return withUser(userId, async (tx) => {
     const doc = await ownedDoc(tx, userId, input.documentId);
     if (!doc || doc.status !== "processing") return null;
     const rows = await tx
-      .select({ serialNo: voters.serialNo, readSerial: voters.readSerial, pageNo: voters.pageNo })
+      .select({ serialNo: voters.serialNo, readSerial: voters.readSerial, pageNo: voters.pageNo, migrated: voters.migrated })
       .from(voters)
       .where(and(eq(voters.documentId, doc.id), eq(voters.ownerId, userId)))
       .orderBy(voters.serialNo);
     const verdict = verifyList(rows, { expectedCount: input.expectedCount, suspiciousPages: input.suspiciousPages });
     const problem = verdict.ok ? null : describeProblems(verdict.problems);
+    const found = rows.filter((r) => !r.migrated).length;
+    if (verdict.ok && found < rows.length) {
+      await tx.delete(voters).where(and(eq(voters.documentId, doc.id), eq(voters.ownerId, userId), eq(voters.migrated, true)));
+      // two steps: (document, serial) is unique, so the new numbers go past the old ones first
+      await tx.execute(sql`
+        update voters v set serial_no = 1000000 + r.n
+        from (select id, row_number() over (order by serial_no) as n from voters
+              where document_id = ${doc.id} and owner_id = ${userId}) r
+        where v.id = r.id`);
+      await tx.execute(sql`update voters set serial_no = serial_no - 1000000 where document_id = ${doc.id} and owner_id = ${userId}`);
+    }
     await tx
       .update(voterDocuments)
       .set({ status: verdict.ok ? "ocr_done" : "failed", problem, pageCount: input.pageCount, expectedCount: input.expectedCount })
       .where(eq(voterDocuments.id, doc.id));
     await audit(tx, userId, verdict.ok ? "scan.ok" : "scan.failed", "voter_documents", doc.id, ip);
-    return { passed: verdict.ok, found: rows.length, expected: input.expectedCount, misreads: verdict.misreads, problem };
+    return { passed: verdict.ok, found, expected: input.expectedCount, misreads: verdict.misreads, problem };
   });
 }

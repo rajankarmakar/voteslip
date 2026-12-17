@@ -51,12 +51,13 @@ describe.skipIf(!sample || !existsSync(sample) || !hasModel)("sample voter list:
       const boxes = results.flatMap((p) => p.voters);
       expect(summary.expectedCount).toBe(66);
       expect(summary.found).toBe(66);
+      expect(summary.migrated).toBe(0);
       expect(summary.suspiciousPages).toEqual([]);
       expect(boxes.map((b) => b.serialNo)).toEqual(Array.from({ length: 66 }, (_, i) => i + 1));
       expect(boxes.map((b) => b.readSerial)).toEqual(Array.from({ length: 66 }, (_, i) => i + 1));
       expect(summary.misread).toBe(0);
       // nothing but positions and serials comes out of the scan
-      expect(Object.keys(boxes[0]).sort()).toEqual(["bbox", "pageNo", "readSerial", "serialNo"]);
+      expect(Object.keys(boxes[0]).sort()).toEqual(["bbox", "migrated", "pageNo", "readSerial", "serialNo"]);
       expect(verifyList(boxes, { expectedCount: summary.expectedCount, suspiciousPages: summary.suspiciousPages }).ok).toBe(true);
     } finally {
       await engine.terminate();

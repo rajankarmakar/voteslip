@@ -9,7 +9,8 @@
 import { cropBox, serialLine } from "./crop";
 import { detectGrid } from "./detectGrid";
 import type { GrayImage, Rect, RgbaImage } from "./image";
-import { parseExpectedCount, parseSerial } from "./parse";
+import { toGray } from "./image";
+import { parseExpectedCount, parseMigrated, parseSerial } from "./parse";
 
 export type OcrEngine = {
   /** Recognize one voter box (single text block). */
@@ -26,6 +27,8 @@ export type PageSource = {
 export type ScannedBox = {
   serialNo: number; // from the box's position: always unique and in sequence
   readSerial: number | null; // what OCR read on the box (the check), null if unreadable
+  /** a "মাইগ্রেট হয়েছে" box: no voter, only its serial (dropped once the list passes) */
+  migrated: boolean;
   pageNo: number;
   bbox: Rect; // fractions of the page (0..1)
 };
@@ -67,13 +70,15 @@ export type RunOptions = {
   shouldStop?: () => boolean;
 };
 
-export type RunSummary = { expectedCount: number | null; found: number; misread: number; suspiciousPages: number[] };
+/** found: every box; migrated: those of them that hold no voter ("মাইগ্রেট হয়েছে"). */
+export type RunSummary = { expectedCount: number | null; found: number; migrated: number; misread: number; suspiciousPages: number[] };
 
 export async function runScan(o: RunOptions): Promise<RunSummary> {
   let serial = o.lastSerial ?? 0;
   let expectedCount: number | null = null;
   let found = o.lastSerial ?? 0;
   let misread = 0;
+  let migratedBoxes = 0;
   const suspiciousPages: number[] = [];
 
   const todo: number[] = [];
@@ -96,6 +101,8 @@ export async function runScan(o: RunOptions): Promise<RunSummary> {
     if (grid.boxes.length === 0) {
       if (expectedCount == null && serial === 0 && !isBlank(img)) {
         expectedCount = parseExpectedCount((await o.engine.recognizePage(img)).text);
+        // Page segmentation can split a label from its number; read it again as one block.
+        if (expectedCount == null) expectedCount = parseExpectedCount((await o.engine.recognize(toGray(img))).text);
       }
       await o.onPage?.({ pageNo, boxes: 0, suspicious: null, voters: [] });
       continue;
@@ -109,26 +116,36 @@ export async function runScan(o: RunOptions): Promise<RunSummary> {
     // line is read first; when it does not give the serial the box's position expects, the
     // whole box is read, so the check is as strict as reading every whole box.
     const base = serial;
-    const serials = await Promise.all(
+    // A box without a voter ("মাইগ্রেট হয়েছে") has no নাম label: its whole-box read gives the
+    // serial printed on it instead, so it still takes part in the order check.
+    const reads = await Promise.all(
       grid.boxes.map(async (box, i) => {
         const crop = cropBox(img, box);
         const line = serialLine(crop);
         let n = line ? parseSerial((await o.engine.recognize(line)).text) : null;
-        if (n !== base + i + 1) n = parseSerial((await o.engine.recognize(crop)).text);
+        let migrated = false;
+        if (n !== base + i + 1) {
+          const text = (await o.engine.recognize(crop)).text;
+          n = parseSerial(text);
+          const m = n == null ? parseMigrated(text) : null;
+          if (m != null) [n, migrated] = [m, true];
+        }
         o.onProgress?.({ pageNo, numPages: o.source.numPages, step: "ocr", done: ++done, total });
-        return n;
+        return { n, migrated };
       }),
     );
 
     const voters: ScannedBox[] = grid.boxes.map((box, i) => {
       serial += 1;
-      if (serials[i] !== serial) misread++;
-      return { serialNo: serial, readSerial: serials[i], pageNo, bbox: toFractions(box, img.width, img.height) };
+      const { n, migrated } = reads[i];
+      if (n !== serial) misread++;
+      if (migrated) migratedBoxes++;
+      return { serialNo: serial, readSerial: n, migrated, pageNo, bbox: toFractions(box, img.width, img.height) };
     });
 
     found += voters.length;
     await o.onPage?.({ pageNo, boxes: grid.boxes.length, suspicious: grid.suspicious, voters });
   }
 
-  return { expectedCount, found, misread, suspiciousPages };
+  return { expectedCount, found, migrated: migratedBoxes, misread, suspiciousPages };
 }

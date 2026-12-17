@@ -49,8 +49,12 @@ describe("verifyList", () => {
     expect(verifyList(rows, ok).ok).toBe(false);
   });
 
-  test("cover total: must be read and must match", () => {
-    expect(verifyList(list(66), { ...ok, expectedCount: null }).problems).toEqual([{ code: "count_unknown" }]);
+  test("cover total: must match when read; unread, the last box's serial must be read", () => {
+    expect(verifyList(list(66), { ...ok, expectedCount: null })).toEqual({ ok: true, problems: [], misreads: 0 });
+    const lastUnread = list(66);
+    lastUnread[65].readSerial = null;
+    expect(verifyList(lastUnread, { ...ok, expectedCount: null }).problems).toEqual([{ code: "count_unknown" }]);
+    expect(verifyList(lastUnread, ok)).toEqual({ ok: true, problems: [], misreads: 0 });
     expect(verifyList(list(66), { ...ok, expectedCount: 67 }).problems).toEqual([{ code: "count", expected: 67, found: 66 }]);
   });
 
@@ -59,6 +63,15 @@ describe("verifyList", () => {
     const rows = list(66).map((r, i) => ({ ...r, readSerial: i % 3 === 0 ? r.readSerial : null }));
     expect(verifyList(rows, ok).problems).toEqual([{ code: "unreadable", readable: 22, found: 66 }]);
     expect(verifyList([], ok)).toEqual({ ok: false, problems: [{ code: "empty" }], misreads: 0 });
+  });
+
+  test("মাইগ্রেট হয়েছে boxes keep the order but are not voters: 308 boxes, 2 migrated = 306", () => {
+    const rows = list(308);
+    rows[38].migrated = true;
+    rows[174].migrated = true;
+    expect(verifyList(rows, { ...ok, expectedCount: 306 })).toEqual({ ok: true, problems: [], misreads: 0 });
+    expect(verifyList(rows, { ...ok, expectedCount: 308 }).problems).toEqual([{ code: "count", expected: 308, found: 306 }]);
+    expect(verifyList(list(3).map((r) => ({ ...r, migrated: true })), { ...ok, expectedCount: 0 }).problems).toEqual([{ code: "empty" }]);
   });
 
   test("positions that are not 1..n are rejected", () => {
