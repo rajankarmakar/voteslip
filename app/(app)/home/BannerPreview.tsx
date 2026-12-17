@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BANNER as B, bannerLayout, bannerSlotTopLeft, type Box } from "@/lib/slips/banner-layout";
+import { BANNERS, bannerLayout, bannerSlotTopLeft, type Box } from "@/lib/slips/banner-layout";
 import { fmtDigits } from "@/lib/text";
 import { firstSheetAction } from "../actions";
 import type { PreviewText } from "./SlipPreview";
@@ -11,7 +11,6 @@ import type { PreviewText } from "./SlipPreview";
 // list is checked, each slot shows the real voter box of that slot, cut from the user's own PDF
 // in this browser (only box positions come from the server). Until then: grey placeholders.
 
-const SHEET = { w: 2970, h: 2100 } as const;
 
 const ellipsis = {
   whiteSpace: "nowrap",
@@ -23,14 +22,14 @@ const ellipsis = {
 export type SheetBoxes = { total: number; slots: (string | null)[] };
 
 /** Cuts the first sheet's voter boxes out of the list's PDF, once the list is checked. */
-export function useFirstSheet(documentId: string | null, ready: boolean): SheetBoxes | null {
-  const [boxes, setBoxes] = useState<{ id: string; v: SheetBoxes } | null>(null);
+export function useFirstSheet(documentId: string | null, ready: boolean, perPage: 4 | 6): SheetBoxes | null {
+  const [boxes, setBoxes] = useState<{ id: string; perPage: 4 | 6; v: SheetBoxes } | null>(null);
   useEffect(() => {
     if (!documentId || !ready) return;
     let live = true;
     const urls: string[] = [];
     (async () => {
-      const sheet = await firstSheetAction(documentId);
+      const sheet = await firstSheetAction({ documentId, perPage });
       if (!sheet || !live) return;
       const res = await fetch(sheet.pdfUrl);
       if (!res.ok) return;
@@ -72,7 +71,7 @@ export function useFirstSheet(documentId: string | null, ready: boolean): SheetB
           if (url) urls.push(url);
           slots.push(url);
         }
-        if (live) setBoxes({ id: documentId, v: { total: sheet.total, slots } });
+        if (live) setBoxes({ id: documentId, perPage, v: { total: sheet.total, slots } });
       } finally {
         await pdf.destroy();
       }
@@ -81,8 +80,8 @@ export function useFirstSheet(documentId: string | null, ready: boolean): SheetB
       live = false;
       for (const u of urls) URL.revokeObjectURL(u);
     };
-  }, [documentId, ready]);
-  return boxes && boxes.id === documentId && ready ? boxes.v : null;
+  }, [documentId, ready, perPage]);
+  return boxes && boxes.id === documentId && boxes.perPage === perPage && ready ? boxes.v : null;
 }
 
 const at = (r: Box) => ({ position: "absolute", left: r.x, top: r.y, width: r.w, height: r.h }) as const;
@@ -92,6 +91,7 @@ export function BannerPreview({
   digits,
   pictureUrl,
   boxes,
+  perPage,
   maxWidth = 560,
 }: {
   text: PreviewText;
@@ -99,18 +99,21 @@ export function BannerPreview({
   /** the list's picture; null: the header lines stand in the banner as text */
   pictureUrl: string | null;
   boxes: SheetBoxes | null;
-  /** the sheet fills its container's width up to this */
+  /** 6: 3 × 2 on A4 landscape; 4: 2 × 2 on A4 portrait */
+  perPage: 4 | 6;
+  /** the sheet fills its container's width up to this (a portrait sheet: about 0.7 of it, so it is no taller) */
   maxWidth?: number;
 }) {
+  const cap = perPage === 4 ? Math.round(maxWidth * 0.71) : maxWidth;
   const outer = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(maxWidth);
+  const [width, setWidth] = useState(cap);
   useEffect(() => {
     const el = outer.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setWidth(Math.min(maxWidth, Math.floor(e.contentRect.width))));
+    const ro = new ResizeObserver(([e]) => setWidth(Math.min(cap, Math.floor(e.contentRect.width))));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [maxWidth]);
+  }, [cap]);
 
   // The banner's height follows the picture's shape, as in the PDF: read its pixel size.
   const [size, setSize] = useState<{ url: string; w: number; h: number } | null>(null);
@@ -122,23 +125,25 @@ export function BannerPreview({
     return () => void (img.onload = null);
   }, [pictureUrl]);
   const pic = pictureUrl ? (size?.url === pictureUrl ? size : { w: 2, h: 1 }) : null; // 2:1 until it is read
-  const L = bannerLayout(pic);
+  const B = BANNERS[perPage];
+  const SHEET = B.sheet;
+  const L = bannerLayout(pic, perPage);
 
   const scale = width / SHEET.w;
   const ward = text.wardNo ? fmtDigits(String(text.wardNo).padStart(2, "0"), digits) : "";
   const info = { fontSize: B.info, lineHeight: `${B.infoLh}px`, fontWeight: 500 } as const;
   return (
-    <div ref={outer} style={{ width: "100%", maxWidth }}>
+    <div ref={outer} style={{ width: "100%", maxWidth: cap }}>
       <div
         role="img"
         aria-label="প্রথম পাতার নমুনা"
         style={{ width, height: SHEET.h * scale, overflow: "hidden", borderRadius: 4, boxShadow: "0 1px 3px rgba(0,0,0,0.12)", background: "#fff" }}
       >
         <div aria-hidden="true" style={{ position: "relative", width: SHEET.w, height: SHEET.h, transform: `scale(${scale})`, transformOrigin: "0 0", color: "#111" }}>
-          {Array.from({ length: 6 }, (_, slot) => {
+          {Array.from({ length: perPage }, (_, slot) => {
             const box = boxes ? boxes.slots[slot] : undefined;
             if (boxes && box === null) return null; // empty slot after the last voter
-            const tl = bannerSlotTopLeft(slot);
+            const tl = bannerSlotTopLeft(slot, perPage);
             return (
               <div key={slot} style={{ position: "absolute", left: tl.x, top: tl.y, width: B.w, height: B.h, background: "#fff" }}>
                 {L.picture && pictureUrl ? (

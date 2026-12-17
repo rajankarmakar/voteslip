@@ -1,5 +1,5 @@
 // Dev only: render sample slip sheets to look at the layout against the approved design.
-//   bun scripts/dev/slip-proof.ts <out-dir> [6|4|banner] [picture.jpg|png]
+//   bun scripts/dev/slip-proof.ts <out-dir> [6|4|banner|banner4] [picture.jpg|png]
 // Uses a SYNTHETIC voter list (made-up boxes, no personal data), writes slip-proof-<k>.pdf and
 // a PNG of its first sheet.
 import { createCanvas } from "@napi-rs/canvas";
@@ -9,14 +9,14 @@ import { syntheticVoterList } from "../../tests/helpers/synthetic-list";
 import { renderPdfPage } from "../../tests/helpers/pdf";
 
 const outDir = process.argv[2];
-const banner = process.argv[3] === "banner";
-const perPage = (banner ? 6 : Number(process.argv[3] ?? 6)) as SlipsPerPage;
+const banner = process.argv[3] === "banner" || process.argv[3] === "banner4";
+const perPage = (banner ? (process.argv[3] === "banner4" ? 4 : 6) : Number(process.argv[3] ?? 6)) as SlipsPerPage;
 if (!outDir || (perPage !== 6 && perPage !== 4)) {
-  console.error("usage: bun scripts/dev/slip-proof.ts <out-dir> [6|4|banner] [picture.jpg|png]");
+  console.error("usage: bun scripts/dev/slip-proof.ts <out-dir> [6|4|banner|banner4] [picture.jpg|png]");
   process.exit(1);
 }
 const picture = process.argv[4] ? new Uint8Array(await Bun.file(process.argv[4]).arrayBuffer()) : null;
-const name = banner ? "banner" : String(perPage);
+const name = banner ? `banner${perPage}` : String(perPage);
 
 const list = await syntheticVoterList(40);
 const spec: SlipSpec = {

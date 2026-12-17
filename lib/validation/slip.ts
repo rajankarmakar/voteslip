@@ -45,7 +45,7 @@ const optionalLine = (max: number) => oneLine(max).transform((s) => s || null);
 
 export const SLIP_DESIGNS = ["classic", "banner"] as const;
 
-/** One list's details form. Ward: 1–99, or "" / null for none. The banner design is always 6 per page. */
+/** One list's details form. Ward: 1–99, or "" / null for none. */
 export const listDetailsSchema = z
   .object({
     ...slipTextShape,
@@ -59,8 +59,7 @@ export const listDetailsSchema = z
     /** Absent = unchanged. */
     design: z.enum(SLIP_DESIGNS).optional(),
   })
-  .strict()
-  .transform((d) => (d.design === "banner" ? { ...d, perPage: 6 as const } : d));
+  .strict();
 
 export type ListDetails = z.infer<typeof listDetailsSchema>;
 

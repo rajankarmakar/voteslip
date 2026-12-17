@@ -34,7 +34,7 @@ export const en = (n: N): Dict => ({
     sample: "Preview",
     design: "Design",
     designName: (d) => (d === "banner" ? "Picture banner" : "With QR code"),
-    bannerPerPage: "6 per page (3 × 2)",
+    bannerPerPageN: (k) => (k === 6 ? "6 per page (3 × 2, landscape)" : "4 per page (2 × 2, portrait)"),
     firstPage: "First page preview",
     rateLimited: "Too many tries. Please try again in a while.",
     invalid: "Something is not right. Please check and try again.",

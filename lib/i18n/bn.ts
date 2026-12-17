@@ -33,7 +33,7 @@ export const bn = (n: N) => ({
     sample: "নমুনা",
     design: "ডিজাইন",
     designName: (d: "classic" | "banner"): string => (d === "banner" ? "ছবির ব্যানার" : "QR কোডসহ"),
-    bannerPerPage: "৬টি (৩ × ২)",
+    bannerPerPageN: (k: 4 | 6): string => (k === 6 ? "৬টি (৩ × ২, আড়াআড়ি পাতা)" : "৪টি (২ × ২, খাড়া পাতা)"),
     firstPage: "প্রথম পাতার নমুনা",
     rateLimited: "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে চেষ্টা করুন।",
     invalid: "তথ্য সঠিক নয়। আবার দেখুন।",

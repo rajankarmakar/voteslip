@@ -1,6 +1,8 @@
 // The banner design's slip layout (lib/slips/banner-layout), shared by the PDF and the preview.
 import { describe, expect, test } from "bun:test";
-import { BANNER, MAX_BANNER_H, bannerLayout, bannerSlotTopLeft } from "@/lib/slips/banner-layout";
+import { BANNER, BANNERS, bannerLayout, bannerSlotTopLeft, maxBannerH } from "@/lib/slips/banner-layout";
+
+const MAX_BANNER_H = maxBannerH(6);
 
 const inner = BANNER.w - 2 * BANNER.border;
 
@@ -37,5 +39,21 @@ describe("banner slip layout", () => {
     expect(bannerSlotTopLeft(1).y).toBeGreaterThan(bannerSlotTopLeft(0).y);
     expect(bannerSlotTopLeft(2).y).toBe(bannerSlotTopLeft(0).y);
     expect(bannerSlotTopLeft(4).x).toBeGreaterThan(bannerSlotTopLeft(2).x);
+  });
+
+  test("4 per page: 2 × 2 on A4 portrait, all inside the sheet; a near-square picture fills the width", () => {
+    const B = BANNERS[4];
+    for (let slot = 0; slot < 4; slot++) {
+      const tl = bannerSlotTopLeft(slot, 4);
+      expect(tl.x).toBeGreaterThan(0);
+      expect(tl.y).toBeGreaterThan(0);
+      expect(tl.x + B.w).toBeLessThan(B.sheet.w);
+      expect(tl.y + B.h).toBeLessThan(B.sheet.h);
+    }
+    expect(bannerSlotTopLeft(1, 4).x).toBe(bannerSlotTopLeft(0, 4).x); // down the column first
+    expect(bannerSlotTopLeft(2, 4).y).toBe(bannerSlotTopLeft(0, 4).y);
+    const L = bannerLayout({ w: 367, h: 326 }, 4);
+    expect(L.picture!.w).toBe(B.w - 2 * B.border);
+    expect(L.voter.h).toBeGreaterThanOrEqual(B.minVoterH);
   });
 });

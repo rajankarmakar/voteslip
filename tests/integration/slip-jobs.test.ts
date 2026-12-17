@@ -252,20 +252,20 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     expect(await up.setListPoster(A, id, pic)).toBe(true);
     expect(await slips.getSlipJob(A, id)).toMatchObject({ state: "done" }); // classic never prints it
 
-    // the 4-per-page choice is overridden: the banner design is always 6 per page
+    // the banner design at 4 per page: 2 × 2 on A4 portrait
     const { listDetailsSchema } = await import("@/lib/validation/slip");
     const d = listDetailsSchema.parse({ ...details, perPage: 4, design: "banner" });
-    expect(d.perPage).toBe(6);
     await lists.updateListDetails(A, id, d);
     expect(await slips.getSlipJob(A, id)).toEqual({ state: "stale" });
     await slips.requestSlips(A, id);
     const job = await jobRow(A, id);
-    expect(job.spec).toMatchObject({ design: "banner", perPage: 6 });
+    expect(job.spec).toMatchObject({ design: "banner", perPage: 4 });
     expect(job.spec.pictureKey).toBeTruthy();
     expect(await drain()).toEqual(["done"]);
     const [key] = await partKeys(A, id);
     const pdf = await PDFDocument.load(await r2.readObject(key));
-    expect(pdf.getPageCount()).toBe(3);
+    expect(pdf.getPageCount()).toBe(4); // 14 voters, 4 per page
+    expect(pdf.getPage(0).getHeight()).toBeGreaterThan(pdf.getPage(0).getWidth()); // portrait
 
     // a different picture is printed differently: stale again
     const other = await uploadFile(A, jpeg("#888"), "image", "other.jpg");
@@ -276,6 +276,7 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     const sheet = await lists.firstSheet(A, id);
     expect(sheet?.total).toBe(14);
     expect(sheet?.slots.map((v) => v?.serialNo ?? null)).toEqual([1, 4, 7, 10, 13, null]);
+    expect((await lists.firstSheet(A, id, 4))?.slots.map((v) => v?.serialNo ?? null)).toEqual([1, 5, 9, 13]);
     expect(await lists.firstSheet(B, id)).toBeNull();
   });
 

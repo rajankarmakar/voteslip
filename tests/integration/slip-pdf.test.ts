@@ -5,7 +5,7 @@ import jsQR from "jsqr";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { PDFDocument, PDFName, PDFRawStream, PDFStream } from "pdf-lib";
 import { createCanvas } from "@napi-rs/canvas";
-import { A4_LANDSCAPE, BANNER, BANNER_SCALE, SLIP_SCALE, bannerCellOrigin, cellOrigin, composePart, type SlipSpec } from "@/lib/pdf/slip";
+import { A4_LANDSCAPE, A4_PORTRAIT, BANNER, BANNER_SCALE, SLIP_SCALE, bannerCellOrigin, cellOrigin, composePart, type SlipSpec } from "@/lib/pdf/slip";
 import { fitLine, shape } from "@/lib/pdf/text";
 import { partsFor, type SlipsPerPage } from "@/lib/slips/order";
 import type { RgbaImage } from "@/lib/ocr/image";
@@ -194,8 +194,19 @@ describe("slip PDF: banner design", () => {
     expect(inkPixels(bannerCell(last, 5))).toBe(0);
   });
 
-  test("4 per page or a non-image picture is refused", async () => {
-    await expect(composePart(list.pdf, list.voters, { ...banner(), perPage: 4 }, partsFor(40, 4)[0])).rejects.toThrow(/6 per page/);
+  test("4 per page: A4 portrait sheets of 2 × 2, cut-and-stack, the picture embedded once", async () => {
+    const pdf = await composePart(list.pdf, list.voters, { ...banner(), perPage: 4 }, partsFor(40, 4)[0], picture());
+    const doc = await PDFDocument.load(pdf);
+    expect(doc.getPageCount()).toBe(10);
+    const { width, height } = doc.getPage(0).getSize();
+    expect([width, height]).toEqual([A4_PORTRAIT.w, A4_PORTRAIT.h]);
+    expect(countSubtype(doc, "/Image")).toBe(1);
+    // 40 voters → 10 sheets: sheet 1 holds 1, 11, 21, 31
+    const text = await pageText(pdf, 0);
+    for (const n of ["001", "011", "021", "031"]) expect(text).toContain(`Voter ${n}`);
+  });
+
+  test("a non-image picture is refused", async () => {
     await expect(composePart(list.pdf, list.voters, banner(), partsFor(40, 6)[0], new Uint8Array([1, 2, 3, 4]))).rejects.toThrow(/JPEG or PNG/);
   });
 });

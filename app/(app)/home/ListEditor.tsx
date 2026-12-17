@@ -65,7 +65,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
   }, [documentId]);
 
   // the banner design's preview: the real first sheet (null until cut, or when the list is unchecked)
-  const sheet = useFirstSheet(form?.design === "banner" ? documentId : null, true);
+  const sheet = useFirstSheet(form?.design === "banner" ? documentId : null, true, form?.perPage ?? 6);
 
   if (loaded === undefined) return <p className="sub">{t.common.loading}</p>;
   if (!loaded || !form) return <p className="text-red-700">{t.editor.notFound}</p>;
@@ -166,17 +166,13 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
               </label>
             ))}
           </div>
-          <div className="flex gap-4">
-            {form.design === "banner" ? (
-              <span className="flex min-h-11 items-center">{t.common.bannerPerPage}</span>
-            ) : (
-              ([6, 4] as const).map((k) => (
-                <label key={k} className="flex min-h-11 items-center gap-2">
-                  <input type="radio" name={`per-${documentId}`} checked={form.perPage === k} onChange={() => set({ perPage: k })} />
-                  {t.common.perPageN(k)}
-                </label>
-              ))
-            )}
+          <div className="flex flex-wrap gap-x-4">
+            {([6, 4] as const).map((k) => (
+              <label key={k} className="flex min-h-11 items-center gap-2">
+                <input type="radio" name={`per-${documentId}`} checked={form.perPage === k} onChange={() => set({ perPage: k })} />
+                {form.design === "banner" ? t.common.bannerPerPageN(k) : t.common.perPageN(k)}
+              </label>
+            ))}
           </div>
         </fieldset>
         <div className="flex flex-col gap-2">
@@ -227,7 +223,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
       <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-2">
         <div className="sub text-[14px] font-semibold">{form.design === "banner" ? t.common.firstPage : t.common.sample}</div>
         {form.design === "banner" ? (
-          <BannerPreview text={previewText} digits={digits} pictureUrl={posterUrl} boxes={sheet} maxWidth={420} />
+          <BannerPreview text={previewText} digits={digits} pictureUrl={posterUrl} boxes={sheet} perPage={form.perPage} maxWidth={420} />
         ) : (
           <SlipPreview text={previewText} perPage={form.perPage} digits={digits} width={360} />
         )}

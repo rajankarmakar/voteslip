@@ -78,11 +78,11 @@ export type FirstSheet = {
 };
 
 /**
- * The first printed sheet of a checked list at 6 per page (the banner design's preview): which
+ * The first printed sheet of a checked list at `perPage` (the banner design's preview): which
  * voter's box goes in each slot, in cut-and-stack order. Only positions leave the server; the
  * boxes are cut from the user's own PDF in their browser. null: not the user's, or not checked.
  */
-export async function firstSheet(userId: string, documentId: string): Promise<FirstSheet | null> {
+export async function firstSheet(userId: string, documentId: string, perPage: 4 | 6 = 6): Promise<FirstSheet | null> {
   const r = await withUser(userId, async (tx) => {
     const [doc] = await tx
       .select({ key: files.r2Key, total: sql<number>`(select count(*)::int from voters v where v.document_id = voter_documents.id)` })
@@ -91,7 +91,7 @@ export async function firstSheet(userId: string, documentId: string): Promise<Fi
       .where(and(own(userId, documentId), eq(voterDocuments.status, "ocr_done")))
       .limit(1);
     if (!doc || doc.total === 0) return null;
-    const indexes = layoutPart(partsFor(doc.total, 6)[0], 6)[0];
+    const indexes = layoutPart(partsFor(doc.total, perPage)[0], perPage)[0];
     const serials = indexes.flatMap((i) => (i === null ? [] : [i + 1]));
     const rows = await tx
       .select({ serialNo: voters.serialNo, pageNo: voters.pageNo, bbox: voters.bbox })

@@ -36,7 +36,7 @@ import { SourcePages, drawBox, fitBox, toPointBox, type FractionBox } from "@/li
 import { fitLine, lineMetrics, runOperators, type ShapedRun, type TextStyle } from "@/lib/pdf/text";
 import { layoutPart, slotPosition, type Part, type SlipsPerPage } from "@/lib/slips/order";
 import { fmtDigits } from "@/lib/text";
-import { BANNER, bannerLayout, bannerSlotTopLeft, type Box } from "@/lib/slips/banner-layout";
+import { BANNER, BANNERS, bannerLayout, bannerSlotTopLeft, type Box } from "@/lib/slips/banner-layout";
 import type { SLIP_DESIGNS } from "@/lib/validation/slip";
 
 // ---------------------------------------------------------------------------------- inputs
@@ -54,7 +54,7 @@ export type SlipText = {
 
 /**
  * classic: the approved SlipCard (2 columns, 6 or 4 per page, QR + ballot box).
- * banner: 3 columns × 2 rows, 6 per page; the list's picture across the top of each slip, then
+ * banner: 6 per page (3 × 2, A4 landscape) or 4 (2 × 2, A4 portrait); the list's picture across the top of each slip, then
  * centre, area and ward, then the voter box. No QR code.
  */
 export type SlipDesign = (typeof SLIP_DESIGNS)[number];
@@ -322,7 +322,8 @@ export function frameOperators(spec: SlipSpec): FrameDraw {
 // ---------------------------------------------------------------------------------- banner design
 
 // Layout: lib/slips/banner-layout (shared with the on-screen preview), y down; flipped here.
-export { BANNER };
+export { BANNER, BANNERS };
+export const A4_PORTRAIT = { w: 595.28, h: 841.89 } as const;
 /** Points per layout unit (0.1 mm). */
 export const BANNER_SCALE = 72 / 254;
 
@@ -334,9 +335,9 @@ type BannerDraw = { ops: PDFOperator[]; layout: FrameLayout };
  * two header lines and the footer stand in the banner as text.
  */
 export function bannerFrameOperators(spec: SlipSpec, picture: { w: number; h: number } | null): BannerDraw {
-  const B = BANNER;
+  const B = BANNERS[spec.perPage];
   const t = spec.text;
-  const L = bannerLayout(picture);
+  const L = bannerLayout(picture, spec.perPage);
   const up = (r: Box): Rect => ({ x: r.x, y: B.h - r.y - r.h, w: r.w, h: r.h });
   const ops: PDFOperator[] = [];
   ops.push(...rectFill({ x: 0, y: 0, w: B.w, h: B.h }, 1));
@@ -386,11 +387,17 @@ export function bannerFrameOperators(spec: SlipSpec, picture: { w: number; h: nu
 }
 
 /** Lower-left corner (points) of a banner slot; slots run down each column (lib/slips/order). */
-export function bannerCellOrigin(slot: number): { x: number; y: number; scale: number } {
-  slotPosition(6, slot, BANNER.rows); // validates the slot
+export function bannerCellOrigin(slot: number, perPage: SlipsPerPage = 6): { x: number; y: number; scale: number } {
+  const B = BANNERS[perPage];
+  slotPosition(perPage, slot, B.rows); // validates the slot
   const k = BANNER_SCALE;
-  const tl = bannerSlotTopLeft(slot);
-  return { x: tl.x * k, y: A4_LANDSCAPE.h - (tl.y + BANNER.h) * k, scale: k };
+  const tl = bannerSlotTopLeft(slot, perPage);
+  return { x: tl.x * k, y: bannerPageSize(perPage).h - (tl.y + B.h) * k, scale: k };
+}
+
+/** The banner design's sheet in points: A4 landscape at 6 per page, A4 portrait at 4. */
+export function bannerPageSize(perPage: SlipsPerPage): { w: number; h: number } {
+  return perPage === 4 ? A4_PORTRAIT : A4_LANDSCAPE;
 }
 
 /** JPEG or PNG, from the first bytes; null when it is neither. */
@@ -449,7 +456,6 @@ export async function composePart(
   out.setCreator("voteslip");
 
   const banner = spec.design === "banner";
-  if (banner && spec.perPage !== 6) throw new Error("the banner design is 6 per page");
   let frameDraw: { ops: PDFOperator[]; layout: FrameLayout };
   let resources: { XObject?: { VsPic: PDFRef } } = {};
   if (banner) {
@@ -474,13 +480,14 @@ export async function composePart(
   const src = await SourcePages.load(out, source);
   const area = frameDraw.layout.voterArea;
   for (const sheet of layoutPart(part, spec.perPage)) {
-    const page = out.addPage([A4_LANDSCAPE.w, A4_LANDSCAPE.h]);
+    const size = banner ? bannerPageSize(spec.perPage) : A4_LANDSCAPE;
+    const page = out.addPage([size.w, size.h]);
     for (let slot = 0; slot < sheet.length; slot++) {
       const i = sheet[slot];
       if (i === null) continue; // empty slot after the last voter: left blank
       const v = voters[i];
       if (!v) throw new Error(`no voter at index ${i}`);
-      const at = banner ? bannerCellOrigin(slot) : cellOrigin(spec.perPage, slot);
+      const at = banner ? bannerCellOrigin(slot, spec.perPage) : cellOrigin(spec.perPage, slot);
       placeFrame(page, frame, at);
       const srcPage = src.page(v.pageNo - 1);
       const box = toPointBox(srcPage, v.bbox);

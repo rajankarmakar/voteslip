@@ -75,7 +75,7 @@ export function NewSlip({
   // Only the voter list and slips-per-page are needed; per page starts at 6 every time.
   const [text, setText] = useState<SlipText>({ ...defaults, perPage: 6 });
   const [design, setDesign] = useState<"classic" | "banner">("classic");
-  const perPage = design === "banner" ? 6 : text.perPage;
+  const perPage = text.perPage;
   const [poster, setPoster] = useState<Poster | null>(() =>
     preset?.poster ? { k: "gallery", fileId: preset.poster.id, url: preset.poster.url, name: preset.poster.fileName ?? "" } : null,
   );
@@ -250,7 +250,7 @@ export function NewSlip({
     wardNo: wardValue(wardNo),
   };
   // the banner design's preview is the real first sheet, once the list is read
-  const sheet = useFirstSheet(design === "banner" ? documentId : null, scan.k === "ok");
+  const sheet = useFirstSheet(design === "banner" ? documentId : null, scan.k === "ok", text.perPage);
 
   const status = (() => {
     switch (scan.k) {
@@ -487,19 +487,13 @@ export function NewSlip({
                 </label>
               ))}
             </div>
-            <div className="mt-2 flex gap-2">
-              {design === "banner" ? (
-                <span className="flex min-h-11 items-center rounded-[10px] px-4 py-2" style={choice(true)}>
-                  {t.common.bannerPerPage}
-                </span>
-              ) : (
-                ([6, 4] as const).map((k) => (
-                  <label key={k} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] px-4 py-2" style={choice(text.perPage === k)}>
-                    <input type="radio" name="perPage" checked={text.perPage === k} onChange={() => setText({ ...text, perPage: k })} />
-                    {t.common.perPageN(k)}
-                  </label>
-                ))
-              )}
+            <div className="mt-2 flex flex-wrap gap-2">
+              {([6, 4] as const).map((k) => (
+                <label key={k} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] px-4 py-2" style={choice(text.perPage === k)}>
+                  <input type="radio" name="perPage" checked={text.perPage === k} onChange={() => setText({ ...text, perPage: k })} />
+                  {design === "banner" ? t.common.bannerPerPageN(k) : t.common.perPageN(k)}
+                </label>
+              ))}
             </div>
           </fieldset>
         </div>
@@ -537,7 +531,7 @@ export function NewSlip({
         <div className="sub text-[14px] font-semibold">{design === "banner" ? t.common.firstPage : t.common.sample}</div>
         <div className="max-w-full overflow-hidden">
           {design === "banner" ? (
-            <BannerPreview text={previewText} digits={digits} pictureUrl={poster?.url ?? null} boxes={sheet} />
+            <BannerPreview text={previewText} digits={digits} pictureUrl={poster?.url ?? null} boxes={sheet} perPage={text.perPage} />
           ) : (
             <SlipPreview text={previewText} perPage={text.perPage} digits={digits} />
           )}
