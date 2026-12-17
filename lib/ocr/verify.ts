@@ -5,6 +5,7 @@
 // read out of order would put slips out of sequence or leave a voter out. Each box's position
 // gives its serial (1, 2, 3 …); the serial OCR read off the box is the independent check:
 //
+// - a read with one misread padding zero ("৮৪০৯" for ০৪০৯) agrees (see sameSerial);
 // - a single box whose read serial disagrees while its neighbours agree is an OCR misread of
 //   that number (tolerated, counted);
 // - two or more boxes in a row that disagree (a missing, extra or swapped box shifts every
@@ -29,6 +30,22 @@ export type Problem =
   | { code: "serials" };
 
 export type Verdict = { ok: boolean; problems: Problem[]; misreads: number };
+
+/**
+ * Does a read serial match the box's position? The list prints serials zero-padded to four
+ * digits ("০৪০৯"), and OCR can misread one padding "০" as another digit ("৮৪০৯" → 8409). Such a
+ * read still matches: only a padding zero differs, never a digit of the serial itself, so a
+ * missing or extra box (which shifts the serial by one or more) never passes as a match.
+ */
+export function sameSerial(read: number | null, serial: number): boolean {
+  if (read == null) return false;
+  if (read === serial) return true;
+  const want = String(serial);
+  const pad = 4 - want.length;
+  const got = String(read);
+  if (pad <= 0 || got.length !== 4 || !got.endsWith(want)) return false;
+  return [...got.slice(0, pad)].filter((d) => d !== "0").length === 1;
+}
 
 /** Below this share of readable serials the order cannot be checked. */
 export const MIN_READABLE = 0.8;
@@ -57,7 +74,7 @@ export function verifyList(
 
   // Order: look at readable boxes only, in position order.
   const read = sorted.filter((r) => r.readSerial != null);
-  const bad = read.map((r) => r.readSerial !== r.serialNo);
+  const bad = read.map((r) => !sameSerial(r.readSerial, r.serialNo));
   let misreads = 0;
   for (let i = 0; i < read.length; i++) {
     if (!bad[i]) continue;

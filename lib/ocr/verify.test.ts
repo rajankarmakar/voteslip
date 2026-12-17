@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { describeProblems, verifyList, type ScannedRow } from "./verify";
+import { describeProblems, sameSerial, verifyList, type ScannedRow } from "./verify";
 
 /** n boxes, 18 per page, every serial read correctly. */
 const list = (n: number): ScannedRow[] =>
@@ -90,4 +90,21 @@ test("describeProblems: one Bangla line each, Bangla digits", () => {
     "তালিকায় ৬৬ জন ভোটার, কিন্তু ৬৫টি বক্স পাওয়া গেছে।",
     "পাতা ৪: ২০ নম্বর জায়গায় ক্রমিক ২১ পাওয়া গেছে — বক্স বাদ পড়েছে বা ক্রম ভুল।",
   ]);
+});
+
+test("sameSerial: a misread padding zero still matches, a shifted serial never does", () => {
+  expect(sameSerial(409, 409)).toBe(true);
+  expect(sameSerial(8409, 409)).toBe(true); // "৮৪০৯" for ০৪০৯
+  expect(sameSerial(8009, 9)).toBe(true); // "৮০০৯" for ০০০৯
+  expect(sameSerial(8809, 9)).toBe(false); // two padding zeros misread
+  expect(sameSerial(8410, 409)).toBe(false); // a shift is not a padding misread
+  expect(sameSerial(8483, 443)).toBe(false); // a digit of the serial misread
+  expect(sameSerial(1409, 1409)).toBe(true);
+  expect(sameSerial(81409, 1409)).toBe(false); // four digits have no padding
+  expect(sameSerial(null, 1)).toBe(false);
+});
+
+test("verifyList: padding-zero misreads in a run do not fail the order", () => {
+  const rows: ScannedRow[] = Array.from({ length: 12 }, (_, i) => ({ serialNo: i + 1, readSerial: i >= 3 && i <= 6 ? 8000 + i + 1 : i + 1, pageNo: 1 }));
+  expect(verifyList(rows, { expectedCount: 12, suspiciousPages: [] })).toEqual({ ok: true, problems: [], misreads: 0 });
 });

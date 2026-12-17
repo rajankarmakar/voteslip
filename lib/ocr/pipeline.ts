@@ -11,6 +11,7 @@ import { detectGrid } from "./detectGrid";
 import type { GrayImage, Rect, RgbaImage } from "./image";
 import { toGray } from "./image";
 import { parseExpectedCount, parseMigrated, parseSerial } from "./parse";
+import { sameSerial } from "./verify";
 
 export type OcrEngine = {
   /** Recognize one voter box (single text block). */
@@ -124,7 +125,7 @@ export async function runScan(o: RunOptions): Promise<RunSummary> {
         const line = serialLine(crop);
         let n = line ? parseSerial((await o.engine.recognize(line)).text) : null;
         let migrated = false;
-        if (n !== base + i + 1) {
+        if (!sameSerial(n, base + i + 1)) {
           const text = (await o.engine.recognize(crop)).text;
           n = parseSerial(text);
           const m = n == null ? parseMigrated(text) : null;
@@ -138,7 +139,7 @@ export async function runScan(o: RunOptions): Promise<RunSummary> {
     const voters: ScannedBox[] = grid.boxes.map((box, i) => {
       serial += 1;
       const { n, migrated } = reads[i];
-      if (n !== serial) misread++;
+      if (!sameSerial(n, serial)) misread++;
       if (migrated) migratedBoxes++;
       return { serialNo: serial, readSerial: n, migrated, pageNo, bbox: toFractions(box, img.width, img.height) };
     });
