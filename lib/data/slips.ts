@@ -149,6 +149,15 @@ async function view(tx: Tx, userId: string, documentId: string, now: Current | n
   return (await viewMany(tx, userId, [documentId], m)).get(documentId)!;
 }
 
+/**
+ * Of these lists, the ones whose PDF no longer matches what they would print now ("লেখা
+ * বদলেছে"): the database alone cannot tell, so the generated-PDF filters ask here.
+ */
+export async function staleOf(tx: Tx, userId: string, ids: string[]): Promise<Set<string>> {
+  const views = await viewMany(tx, userId, ids, await currentMany(tx, userId, ids));
+  return new Set([...views].filter(([, v]) => v.state === "stale").map(([id]) => id));
+}
+
 /** Progress of a list's slip PDFs. */
 export async function getSlipJob(userId: string, documentId: string): Promise<SlipJobView> {
   return withUser(userId, async (tx) => view(tx, userId, documentId, await current(tx, userId, documentId)));

@@ -200,6 +200,7 @@ export const bn = (n: N) => ({
     tableLabel: "তৈরি পিডিএফের তালিকা",
     colList: "তালিকা",
     colVoters: "ভোটার",
+    colDesign: "ডিজাইন ও প্রতি পাতায়",
     colMade: "তৈরি",
     colPdf: "পিডিএফ",
     noCenter: "কেন্দ্রের নাম নেই",

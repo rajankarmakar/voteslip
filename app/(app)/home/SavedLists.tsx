@@ -73,7 +73,7 @@ export function SavedLists(p: Props) {
     { label: t.generated.colList, sort: "name" },
     { label: t.common.ward, sort: "ward" },
     { label: t.generated.colVoters, sort: "voters" },
-    { label: t.common.perPage },
+    { label: t.generated.colDesign },
     { label: t.generated.colMade, sort: "date" },
     { label: t.generated.colPdf },
     { label: "" },
@@ -119,7 +119,10 @@ export function SavedLists(p: Props) {
                   </td>
                   <td className={td}>{r.wardNo ? fmtDigits(String(r.wardNo).padStart(2, "0"), p.digits) : "—"}</td>
                   <td className={td}>{r.voterCount ? n(r.voterCount) : "—"}</td>
-                  <td className={td}>{t.common.perPageN(r.perPage)}</td>
+                  <td className={td}>
+                    <div>{t.common.designName(r.design)}</div>
+                    <div className="sub text-[13px]">{t.common.perPageN(r.perPage)}</div>
+                  </td>
                   <td className={`${td} sub whitespace-nowrap text-[14px]`}>{p.dates[r.id] ?? "—"}</td>
                   <td className={td}>
                     <PdfCell

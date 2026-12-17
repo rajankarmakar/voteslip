@@ -8,7 +8,7 @@ import { fmtDigits } from "@/lib/text";
 const SEARCH_DELAY_MS = 350;
 
 /**
- * Search and the three dropdown filters of the generated-PDF list. Everything lives in the URL,
+ * Search and the four dropdown filters of the generated-PDF list. Everything lives in the URL,
  * so a filtered view can be reloaded or shared; any change starts again at page 1.
  */
 export function ListToolbar({ wards, digits }: { wards: number[]; digits: "bn" | "en" }) {
@@ -18,15 +18,25 @@ export function ListToolbar({ wards, digits }: { wards: number[]; digits: "bn" |
   const params = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const typed = useRef(false);
+  // The address last asked for, until the router shows it: a second quick change builds on the
+  // first instead of undoing it (params and the address bar lag behind router.replace).
+  const pending = useRef<string | null>(null);
+  const shown = params.toString();
+  useEffect(() => {
+    if (pending.current === shown) pending.current = null;
+  }, [shown]);
 
   function go(patch: Record<string, string>) {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(pending.current ?? shown);
     for (const [k, v] of Object.entries(patch)) {
       if (v) next.set(k, v);
       else next.delete(k);
     }
     next.delete("page");
     const s = next.toString();
+    pending.current = s;
+    // never outlive a navigation that ends elsewhere (a chip or the back button)
+    setTimeout(() => pending.current === s && (pending.current = null), 3000);
     router.replace(s ? `${pathname}?${s}` : pathname, { scroll: false });
   }
 
@@ -82,6 +92,7 @@ export function ListToolbar({ wards, digits }: { wards: number[]; digits: "bn" |
         />
       </label>
       {select("gender", t.common.list, [["", t.common.all], ["male", t.common.male], ["female", t.common.female]], "min-w-[120px]")}
+      {select("design", t.common.design, [["", t.common.all], ["classic", t.common.designName("classic")], ["banner", t.common.designName("banner")]], "min-w-[140px]")}
       {select(
         "ward",
         t.common.ward,

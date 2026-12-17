@@ -201,6 +201,7 @@ export const en = (n: N): Dict => ({
     tableLabel: "Generated PDFs",
     colList: "List",
     colVoters: "Voters",
+    colDesign: "Design & per page",
     colMade: "Made",
     colPdf: "PDF",
     noCenter: "No centre name",
