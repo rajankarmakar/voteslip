@@ -32,7 +32,8 @@ export function qrUrlFor(code: string): string {
  */
 export function fingerprint(spec: JobSpec, sourceKey: string, total: number): string {
   const base: unknown[] = [spec.perPage, spec.text, spec.qrUrl, sourceKey, total];
-  if (spec.design === "banner") base.push("banner", spec.pictureKey ?? null);
+  // "banner-2": the full-width picture layout; PDFs from the first banner layout are made again
+  if (spec.design === "banner") base.push("banner-2", spec.pictureKey ?? null);
   const canon = JSON.stringify(base);
   return createHash("sha256").update(canon).digest("hex");
 }
