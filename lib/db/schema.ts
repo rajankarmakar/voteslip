@@ -11,7 +11,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import type { SlipText } from "@/lib/pdf/slip";
+import type { SlipDesign, SlipText } from "@/lib/pdf/slip";
 import { DEFAULT_SLIP_TEXT } from "@/lib/validation/slip";
 
 export const gender = pgEnum("gender", ["male", "female"]);
@@ -69,7 +69,12 @@ export const voterDocuments = pgTable("voter_documents", {
   slipLine2: text("slip_line2").notNull().default(""),
   slipFooter: text("slip_footer").notNull().default(""),
   perPage: integer("per_page").$type<PerPage>().notNull().default(6),
-  /** Poster image in the gallery, shown on the QR page (never printed); null = none. */
+  /** Slip design (migration 0018); 'banner' is always 6 per page. */
+  design: text("design").$type<SlipDesign>().notNull().default("classic"),
+  /**
+   * Picture in the gallery: shown on the QR page, and printed as the banner of the 'banner'
+   * design (never on 'classic' slips); null = none.
+   */
   posterFileId: uuid("poster_file_id"),
   /** Public QR address /p/<qrCode> (database-generated). */
   qrCode: text("qr_code").notNull().default(sql`substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)`),
@@ -115,10 +120,18 @@ export const files = pgTable("files", {
 });
 
 /**
- * What a slip job prints (migration 0014): the list's details when it was asked for. The
- * poster is not printed (it is shown on the QR page), so it is not part of the spec.
+ * What a slip job prints (migration 0014): the list's details when it was asked for. A classic
+ * slip never prints the poster; the banner design (0018) prints it, so its storage key is part
+ * of that spec. Jobs from before 0018 have no `design` (classic).
  */
-export type JobSpec = { perPage: PerPage; text: SlipText; qrUrl: string };
+export type JobSpec = {
+  perPage: PerPage;
+  text: SlipText;
+  qrUrl: string;
+  design?: SlipDesign;
+  /** banner only: the picture to print, or null for the text banner */
+  pictureKey?: string | null;
+};
 export type SlipJobStatus = "queued" | "done" | "failed";
 export type SlipPartStatus = "queued" | "running" | "done" | "failed";
 

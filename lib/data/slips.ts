@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { audit } from "@/lib/audit";
 import { files, slipJobs, slipParts, userSettings, voterDocuments, voters, type JobSpec } from "@/lib/db/schema";
 import { withUser, type Tx } from "@/lib/db/tenant";
@@ -25,9 +26,14 @@ export function qrUrlFor(code: string): string {
   return `${new URL(origin).origin}/p/${code}`;
 }
 
-/** Same list, same settings, same scan → same fingerprint, so the PDFs are reused. */
+/**
+ * Same list, same settings, same scan → same fingerprint, so the PDFs are reused. A classic
+ * spec hashes exactly as before migration 0018, so existing PDFs stay current.
+ */
 export function fingerprint(spec: JobSpec, sourceKey: string, total: number): string {
-  const canon = JSON.stringify([spec.perPage, spec.text, spec.qrUrl, sourceKey, total]);
+  const base: unknown[] = [spec.perPage, spec.text, spec.qrUrl, sourceKey, total];
+  if (spec.design === "banner") base.push("banner", spec.pictureKey ?? null);
+  const canon = JSON.stringify(base);
   return createHash("sha256").update(canon).digest("hex");
 }
 
@@ -40,12 +46,15 @@ type Current = { spec: JobSpec; fingerprint: string; total: number };
 async function currentMany(tx: Tx, userId: string, ids: string[], lock = false): Promise<Map<string, Current>> {
   const out = new Map<string, Current>();
   if (ids.length === 0) return out;
+  const picture = alias(files, "picture");
   const q = tx
     .select({
       id: voterDocuments.id,
       status: voterDocuments.status,
       r2Key: files.r2Key,
       perPage: voterDocuments.perPage,
+      design: voterDocuments.design,
+      pictureKey: picture.r2Key,
       line1: voterDocuments.slipLine1,
       line2: voterDocuments.slipLine2,
       footer: voterDocuments.slipFooter,
@@ -56,6 +65,7 @@ async function currentMany(tx: Tx, userId: string, ids: string[], lock = false):
     })
     .from(voterDocuments)
     .innerJoin(files, and(eq(files.id, voterDocuments.fileId), eq(files.ownerId, userId)))
+    .leftJoin(picture, and(eq(picture.id, voterDocuments.posterFileId), eq(picture.ownerId, userId), eq(picture.status, "ready")))
     .where(and(inArray(voterDocuments.id, ids), eq(voterDocuments.ownerId, userId), eq(voterDocuments.status, "ocr_done")))
     .orderBy(voterDocuments.id);
   const docs = lock ? await q.for("update", { of: voterDocuments }) : await q;
@@ -82,6 +92,8 @@ async function currentMany(tx: Tx, userId: string, ids: string[], lock = false):
         digits: s?.digits ?? "bn",
       },
       qrUrl: qrUrlFor(doc.qrCode),
+      // only the banner design prints the picture, so only it carries (and hashes) it
+      ...(doc.design === "banner" ? { design: "banner" as const, pictureKey: doc.pictureKey } : {}),
     };
     out.set(doc.id, { spec, fingerprint: fingerprint(spec, doc.r2Key, total), total });
   }
@@ -97,7 +109,7 @@ export type SlipJobView =
   | { state: "unavailable" }
   /** never asked for: ask */
   | { state: "none" }
-  /** the slip text changed since: ask again (the poster is not printed, so it never makes a job stale) */
+  /** the slip text or design changed since (or, for the banner design, its picture): ask again */
   | { state: "stale" }
   | { state: "queued" | "done" | "failed"; total: number; parts: number; done: number; error: string | null };
 

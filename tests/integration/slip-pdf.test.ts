@@ -4,7 +4,8 @@ import { join } from "node:path";
 import jsQR from "jsqr";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { PDFDocument, PDFName, PDFRawStream, PDFStream } from "pdf-lib";
-import { A4_LANDSCAPE, SLIP_SCALE, cellOrigin, composePart, type SlipSpec } from "@/lib/pdf/slip";
+import { createCanvas } from "@napi-rs/canvas";
+import { A4_LANDSCAPE, BANNER, BANNER_SCALE, SLIP_SCALE, bannerCellOrigin, cellOrigin, composePart, type SlipSpec } from "@/lib/pdf/slip";
 import { fitLine, shape } from "@/lib/pdf/text";
 import { partsFor, type SlipsPerPage } from "@/lib/slips/order";
 import type { RgbaImage } from "@/lib/ocr/image";
@@ -117,6 +118,85 @@ describe("slip PDF", () => {
   test("a voter on a missing source page stops the file (nothing half-printed)", async () => {
     const bad = list.voters.map((v, i) => (i === 3 ? { ...v, pageNo: 99 } : v));
     await expect(composePart(list.pdf, bad, spec(6), partsFor(40, 6)[0])).rejects.toThrow(/no source page/);
+  });
+});
+
+/** The rendered pixels of one banner slot's cell. */
+function bannerCell(img: RgbaImage, slot: number) {
+  const at = bannerCellOrigin(slot);
+  const w = Math.round(BANNER.w * BANNER_SCALE * PX);
+  const h = Math.round(BANNER.h * BANNER_SCALE * PX);
+  const x0 = Math.round(at.x * PX);
+  const y0 = Math.round((A4_LANDSCAPE.h - at.y) * PX) - h;
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const src = ((y0 + y) * img.width + x0) * 4;
+    data.set(img.data.subarray(src, src + w * 4), y * w * 4);
+  }
+  return { data, width: w, height: h };
+}
+
+/** A small grey JPEG standing in for the list's picture. */
+function picture(): Uint8Array {
+  const c = createCanvas(400, 200);
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#555";
+  ctx.fillRect(0, 0, 400, 200);
+  return new Uint8Array(c.toBuffer("image/jpeg"));
+}
+
+describe("slip PDF: banner design", () => {
+  let list: Awaited<ReturnType<typeof syntheticVoterList>>;
+  const banner = (): SlipSpec => ({ ...spec(6), design: "banner" });
+  beforeAll(async () => {
+    list = await syntheticVoterList(40);
+  });
+
+  test("3 × 2 on A4 landscape, every slot inside the page", async () => {
+    const pdf = await composePart(list.pdf, list.voters, banner(), partsFor(40, 6)[0], picture());
+    const doc = await PDFDocument.load(pdf);
+    expect(doc.getPageCount()).toBe(7);
+    for (let s = 0; s < 6; s++) {
+      const at = bannerCellOrigin(s);
+      expect(at.x).toBeGreaterThan(0);
+      expect(at.y).toBeGreaterThan(0);
+      expect(at.x + BANNER.w * BANNER_SCALE).toBeLessThan(A4_LANDSCAPE.w);
+      expect(at.y + BANNER.h * BANNER_SCALE).toBeLessThan(A4_LANDSCAPE.h);
+    }
+    // slot 1 is under slot 0, slot 2 to its right (cut-and-stack runs down each column)
+    expect(bannerCellOrigin(1).x).toBe(bannerCellOrigin(0).x);
+    expect(bannerCellOrigin(1).y).toBeLessThan(bannerCellOrigin(0).y);
+    expect(bannerCellOrigin(2).y).toBe(bannerCellOrigin(0).y);
+  });
+
+  test("the picture is embedded once and printed; no QR code", async () => {
+    const pdf = await composePart(list.pdf, list.voters, banner(), partsFor(40, 6)[0], picture());
+    const doc = await PDFDocument.load(pdf);
+    expect(countSubtype(doc, "/Image")).toBe(1);
+    const img = await renderPdfPage(pdf, 0, PX);
+    const c = bannerCell(img, 0);
+    expect(jsQR(c.data, c.width, c.height)).toBeNull();
+    expect(inkPixels(c)).toBeGreaterThan(20000); // the grey banner is mostly dark
+  });
+
+  test("without a picture: text banner, no image; voter boxes copied unchanged", async () => {
+    const pdf = await composePart(list.pdf, list.voters, banner(), partsFor(40, 6)[0]);
+    expect(countSubtype(await PDFDocument.load(pdf), "/Image")).toBe(0);
+    const text = await pageText(pdf, 0);
+    expect(text).toContain("Voter 001");
+    expect(text).not.toMatch(/[ঀ-৿]/);
+  });
+
+  test("empty slots after the last voter stay blank", async () => {
+    const pdf = await composePart(list.pdf, list.voters, banner(), partsFor(40, 6)[0]);
+    const last = await renderPdfPage(pdf, 6, PX);
+    for (let s = 0; s < 5; s++) expect(inkPixels(bannerCell(last, s))).toBeGreaterThan(1000);
+    expect(inkPixels(bannerCell(last, 5))).toBe(0);
+  });
+
+  test("4 per page or a non-image picture is refused", async () => {
+    await expect(composePart(list.pdf, list.voters, { ...banner(), perPage: 4 }, partsFor(40, 4)[0])).rejects.toThrow(/6 per page/);
+    await expect(composePart(list.pdf, list.voters, banner(), partsFor(40, 6)[0], new Uint8Array([1, 2, 3, 4]))).rejects.toThrow(/JPEG or PNG/);
   });
 });
 

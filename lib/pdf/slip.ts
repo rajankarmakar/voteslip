@@ -36,6 +36,7 @@ import { SourcePages, drawBox, fitBox, toPointBox, type FractionBox } from "@/li
 import { fitLine, lineMetrics, runOperators, type ShapedRun, type TextStyle } from "@/lib/pdf/text";
 import { layoutPart, slotPosition, type Part, type SlipsPerPage } from "@/lib/slips/order";
 import { fmtDigits } from "@/lib/text";
+import type { SLIP_DESIGNS } from "@/lib/validation/slip";
 
 // ---------------------------------------------------------------------------------- inputs
 
@@ -50,11 +51,20 @@ export type SlipText = {
   digits: "bn" | "en";
 };
 
+/**
+ * classic: the approved SlipCard (2 columns, 6 or 4 per page, QR + ballot box).
+ * banner: 3 columns × 2 rows, 6 per page; the list's picture across the top of each slip, then
+ * centre, area and ward, then the voter box. No QR code.
+ */
+export type SlipDesign = (typeof SLIP_DESIGNS)[number];
+
 export type SlipSpec = {
   perPage: SlipsPerPage;
   text: SlipText;
   /** Full public URL the QR code opens (…/p/<code>), where the list's poster is shown. */
   qrUrl: string;
+  /** Absent: classic (jobs asked for before the banner design existed). */
+  design?: SlipDesign;
 };
 
 /** A voter's box in the source list: 1-based page and fractions of the rendered page. */
@@ -308,6 +318,120 @@ export function frameOperators(spec: SlipSpec): FrameDraw {
   return { ops, layout: { w: W, h: H, voterArea } };
 }
 
+// ---------------------------------------------------------------------------------- banner design
+
+// Laid out in tenths of a millimetre (y up): a slip is 88 × 97 mm, 3 columns × 2 rows on A4
+// landscape with 8 mm between columns and 6 mm between rows (the user's sample sheet).
+export const BANNER = {
+  w: 880,
+  h: 970,
+  colGap: 80,
+  rowGap: 60,
+  cols: 3,
+  rows: 2,
+  border: 4,
+  inset: 18,
+  bannerH: 430,
+  info: 34,
+} as const;
+/** Points per layout unit (0.1 mm). */
+export const BANNER_SCALE = 72 / 254;
+
+type BannerDraw = { ops: PDFOperator[]; layout: FrameLayout & { banner: Rect } };
+
+/**
+ * Everything on a banner slip except the voter box. With `picture`, the picture fills the
+ * banner (drawn by the caller as `VsPic`, whole and centred, never cropped or stretched);
+ * without one, the two header lines and the footer stand there as text.
+ */
+export function bannerFrameOperators(spec: SlipSpec, picture: { w: number; h: number } | null): BannerDraw {
+  const B = BANNER;
+  const t = spec.text;
+  const ops: PDFOperator[] = [];
+  ops.push(...rectFill({ x: 0, y: 0, w: B.w, h: B.h }, 1), ...border({ x: 0, y: 0, w: B.w, h: B.h }, B.border));
+
+  const ix = B.inset;
+  const iw = B.w - 2 * B.inset;
+  const banner: Rect = { x: ix, y: B.h - B.inset - B.bannerH, w: iw, h: B.bannerH };
+  if (picture) {
+    const k = Math.min(banner.w / picture.w, banner.h / picture.h);
+    const w = picture.w * k;
+    const h = picture.h * k;
+    ops.push(
+      pushGraphicsState(),
+      concatTransformationMatrix(w, 0, 0, h, banner.x + (banner.w - w) / 2, banner.y + (banner.h - h) / 2),
+      drawObject("VsPic"),
+      popGraphicsState(),
+    );
+  } else {
+    const l1Style: TextStyle = { family: "serif", weight: 900, size: 62 };
+    const l2Style: TextStyle = { family: "sans", weight: 700, size: 46 };
+    const fStyle: TextStyle = { family: "sans", weight: 500, size: 36 };
+    const rows = [
+      { s: t.line1, st: l1Style, lh: 62 * 1.3 },
+      { s: t.line2, st: l2Style, lh: 46 * 1.35 },
+      { s: t.footer, st: fStyle, lh: 36 * 1.4 },
+    ].filter((r) => r.s);
+    const gap = 16;
+    const total = rows.reduce((a, r) => a + r.lh, 0) + gap * Math.max(0, rows.length - 1);
+    let top = banner.y + (banner.h + total) / 2;
+    for (const r of rows) {
+      const l = line(r.s, r.st, iw - 20);
+      ops.push(...text(l, ix + (iw - l.width) / 2, baseline(r.st, top, r.lh, l.size)));
+      top -= r.lh + gap;
+    }
+  }
+
+  // rule under the banner
+  let top = banner.y - 10;
+  ops.push(...rectFill({ x: B.border, y: top - 4, w: B.w - 2 * B.border, h: 4 }, INK));
+  top -= 4 + 8;
+
+  const info: TextStyle = { family: "sans", weight: 500, size: B.info };
+  const lh = B.info * 1.4;
+  const center = line(LABELS.center + (t.centerName ?? ""), info, iw);
+  ops.push(...text(center, ix, baseline(info, top, lh, center.size)));
+  top -= lh;
+
+  const wardText = LABELS.ward + (t.wardNo ? fmtDigits(String(t.wardNo).padStart(2, "0"), t.digits) : "");
+  const ward = line(wardText, info, iw / 2);
+  const area = line(LABELS.area + (t.areaName ?? ""), info, iw - ward.width - 40);
+  const rowBase = baseline(info, top, lh);
+  ops.push(...text(area, ix, rowBase), ...text(ward, ix + iw - ward.width, rowBase));
+  // a short upright before the ward, as on the sample
+  ops.push(...rectFill({ x: ix + iw - ward.width - 16, y: top - lh + 6, w: 3, h: lh - 12 }, INK));
+  top -= lh + 6;
+  ops.push(...rectFill({ x: B.border, y: top - 3, w: B.w - 2 * B.border, h: 3 }, INK));
+  top -= 3 + 12;
+
+  // The voter box: copied in unchanged, keeping its own border (no frame of ours).
+  const voterArea: Rect = { x: ix, y: B.inset, w: iw, h: top - B.inset };
+  return { ops, layout: { w: B.w, h: B.h, voterArea, banner } };
+}
+
+/** Lower-left corner (points) of a banner slot; slots run down each column (lib/slips/order). */
+export function bannerCellOrigin(slot: number): { x: number; y: number; scale: number } {
+  const B = BANNER;
+  const k = BANNER_SCALE;
+  const usedW = (B.cols * B.w + (B.cols - 1) * B.colGap) * k;
+  const usedH = (B.rows * B.h + (B.rows - 1) * B.rowGap) * k;
+  const mx = (A4_LANDSCAPE.w - usedW) / 2;
+  const my = (A4_LANDSCAPE.h - usedH) / 2;
+  const { col, row } = slotPosition(6, slot, B.rows);
+  return {
+    x: mx + col * (B.w + B.colGap) * k,
+    y: A4_LANDSCAPE.h - my - (row + 1) * B.h * k - row * B.rowGap * k,
+    scale: k,
+  };
+}
+
+/** JPEG or PNG, from the first bytes; null when it is neither. */
+export function pictureKind(bytes: Uint8Array): "jpg" | "png" | null {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpg";
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "png";
+  return null;
+}
+
 // ---------------------------------------------------------------------------------- sheets
 
 /** Cell origins (points) on an A4 landscape sheet, slot order as lib/slips/order. */
@@ -342,22 +466,45 @@ function placeFrame(page: PDFPage, frame: PDFRef, at: { x: number; y: number; sc
 /**
  * One part of a list as a PDF: its sheets in cut-and-stack order (lib/slips/order), each slot
  * the frame plus that voter's government box. `voters` is the whole list in serial order.
+ * `picture` (JPEG or PNG bytes) is the banner design's picture; the classic design ignores it.
  * Throws if a voter's box cannot be placed (the list is then not printed).
  */
-export async function composePart(source: Uint8Array, voters: VoterBox[], spec: SlipSpec, part: Part): Promise<Uint8Array> {
+export async function composePart(
+  source: Uint8Array,
+  voters: VoterBox[],
+  spec: SlipSpec,
+  part: Part,
+  picture: Uint8Array | null = null,
+): Promise<Uint8Array> {
   const out = await PDFDocument.create({ updateMetadata: false });
   out.setProducer("voteslip");
   out.setCreator("voteslip");
 
-  const draw = frameOperators(spec);
-  const frameStream = out.context.formXObject(draw.ops, {
-    BBox: [0, 0, draw.layout.w, draw.layout.h],
-    Resources: {},
+  const banner = spec.design === "banner";
+  if (banner && spec.perPage !== 6) throw new Error("the banner design is 6 per page");
+  let frameDraw: { ops: PDFOperator[]; layout: FrameLayout };
+  let resources: { XObject?: { VsPic: PDFRef } } = {};
+  if (banner) {
+    let pic: { w: number; h: number } | null = null;
+    if (picture) {
+      const kind = pictureKind(picture);
+      if (!kind) throw new Error("the picture is not a JPEG or PNG");
+      const img = kind === "jpg" ? await out.embedJpg(picture) : await out.embedPng(picture);
+      pic = { w: img.width, h: img.height };
+      resources = { XObject: { VsPic: img.ref } };
+    }
+    frameDraw = bannerFrameOperators(spec, pic);
+  } else {
+    frameDraw = frameOperators(spec);
+  }
+  const frameStream = out.context.formXObject(frameDraw.ops, {
+    BBox: [0, 0, frameDraw.layout.w, frameDraw.layout.h],
+    Resources: resources,
   });
   const frame = out.context.register(frameStream);
 
   const src = await SourcePages.load(out, source);
-  const area = draw.layout.voterArea;
+  const area = frameDraw.layout.voterArea;
   for (const sheet of layoutPart(part, spec.perPage)) {
     const page = out.addPage([A4_LANDSCAPE.w, A4_LANDSCAPE.h]);
     for (let slot = 0; slot < sheet.length; slot++) {
@@ -365,7 +512,7 @@ export async function composePart(source: Uint8Array, voters: VoterBox[], spec: 
       if (i === null) continue; // empty slot after the last voter: left blank
       const v = voters[i];
       if (!v) throw new Error(`no voter at index ${i}`);
-      const at = cellOrigin(spec.perPage, slot);
+      const at = banner ? bannerCellOrigin(slot) : cellOrigin(spec.perPage, slot);
       placeFrame(page, frame, at);
       const srcPage = src.page(v.pageNo - 1);
       const box = toPointBox(srcPage, v.bbox);

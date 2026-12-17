@@ -43,7 +43,9 @@ export const DEFAULT_LIST_PLACE = {
 
 const optionalLine = (max: number) => oneLine(max).transform((s) => s || null);
 
-/** One list's details form. Ward: 1–99, or "" / null for none. */
+export const SLIP_DESIGNS = ["classic", "banner"] as const;
+
+/** One list's details form. Ward: 1–99, or "" / null for none. The banner design is always 6 per page. */
 export const listDetailsSchema = z
   .object({
     ...slipTextShape,
@@ -54,8 +56,11 @@ export const listDetailsSchema = z
       .transform((v) => (v === "" || v === null ? null : v)),
     /** Only for the list's own label (মহিলা/পুরুষ); not printed. Absent = unchanged. */
     gender: z.enum(["male", "female"]).optional(),
+    /** Absent = unchanged. */
+    design: z.enum(SLIP_DESIGNS).optional(),
   })
-  .strict();
+  .strict()
+  .transform((d) => (d.design === "banner" ? { ...d, perPage: 6 as const } : d));
 
 export type ListDetails = z.infer<typeof listDetailsSchema>;
 
