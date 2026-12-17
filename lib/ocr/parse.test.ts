@@ -1,6 +1,6 @@
 // Parser tests use invented names only (no real voter data in the repo).
 import { expect, test } from "bun:test";
-import { missingSerials, parseExpectedCount, parseMigrated, parseSerial } from "./parse";
+import { missingSerials, parseExpectedCount, parseMigrated, parseNumber, parseSerial } from "./parse";
 
 const BOX = `০০৭. নাম: রহিম উদ্দিন
 ভোটার নং: ১২৩৪৫৬৭৮৯০১২
@@ -67,4 +67,11 @@ test("parseMigrated: a box holding only its serial and মাইগ্রেট 
   expect(parseMigrated("০৩৯. নাম: মাইগ্রেট\nভোটার নং: ১২৩")).toBeNull(); // has a name: a voter
   expect(parseMigrated("০৩৯.")).toBeNull();
   expect(parseMigrated("মাইগ্রেট হয়েছে")).toBeNull(); // no serial to check
+});
+
+test("parseNumber: the first number of a line, Bangla or Latin", () => {
+  expect(parseNumber("২৯৩.\n")).toBe(293);
+  expect(parseNumber("  097.")).toBe(97);
+  expect(parseNumber("মাইসে্ট হয়েছে")).toBeNull();
+  expect(parseNumber("০০০")).toBeNull();
 });

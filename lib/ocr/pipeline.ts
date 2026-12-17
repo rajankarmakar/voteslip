@@ -6,11 +6,11 @@
 // recognized, so the same code runs in the browser (pdf.js + tesseract.js workers) and in
 // tests (Node canvas + tesseract).
 
-import { cropBox, serialLine } from "./crop";
+import { cropBox, holdsNoVoter, serialLine } from "./crop";
 import { detectGrid } from "./detectGrid";
 import type { GrayImage, Rect, RgbaImage } from "./image";
 import { toGray } from "./image";
-import { parseExpectedCount, parseMigrated, parseSerial } from "./parse";
+import { parseExpectedCount, parseMigrated, parseNumber, parseSerial } from "./parse";
 import { sameSerial } from "./verify";
 
 export type OcrEngine = {
@@ -123,6 +123,13 @@ export async function runScan(o: RunOptions): Promise<RunSummary> {
       grid.boxes.map(async (box, i) => {
         const crop = cropBox(img, box);
         const line = serialLine(crop);
+        if (holdsNoVoter(crop)) {
+          // its first row is the serial alone; the whole box when that row gives none
+          let n = line ? parseNumber((await o.engine.recognize(line)).text) : null;
+          if (!sameSerial(n, base + i + 1)) n = parseMigrated((await o.engine.recognize(crop)).text) ?? n;
+          o.onProgress?.({ pageNo, numPages: o.source.numPages, step: "ocr", done: ++done, total });
+          return { n, migrated: true };
+        }
         let n = line ? parseSerial((await o.engine.recognize(line)).text) : null;
         let migrated = false;
         if (!sameSerial(n, base + i + 1)) {

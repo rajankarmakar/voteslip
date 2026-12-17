@@ -69,6 +69,12 @@ export function parseSerial(text: string): number | null {
   return null;
 }
 
+/** The first number in a line of text (Bangla or Latin digits), or null. */
+export function parseNumber(text: string): number | null {
+  const m = toAsciiDigits(text.normalize("NFC")).match(/(\d{1,6})/);
+  return m && Number(m[1]) >= 1 ? Number(m[1]) : null;
+}
+
 /**
  * A box that holds no voter, only its serial and "মাইগ্রেট হয়েছে" (the voter moved away): its
  * serial, or null for any other box. A box with a name or voter number is never one.

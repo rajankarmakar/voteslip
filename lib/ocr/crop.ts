@@ -49,6 +49,34 @@ export function cropBox(img: RgbaImage, box: Rect, { inset = 4, lowPct = 0.01, h
   return { width: w, height: h, data: out };
 }
 
+/** Rows of text in a box crop, top to bottom, as [first row, row past the end]. */
+export function textRows(c: GrayImage): [number, number][] {
+  const runs: [number, number][] = [];
+  let start = -1;
+  for (let y = 0; y <= c.height; y++) {
+    let dark = 0;
+    if (y < c.height) for (let x = 0, i = y * c.width; x < c.width; x++, i++) if (c.data[i] < 128) dark++;
+    const ink = dark > 2;
+    if (ink && start < 0) start = y;
+    if (!ink && start >= 0) {
+      if (y - start > 4) runs.push([start, y]); // shorter: a speck or a stray rule
+      start = -1;
+    }
+  }
+  return runs;
+}
+
+/**
+ * A box that holds no voter ("মাইগ্রেট হয়েছে"): its serial and that note are printed in the
+ * middle of the box, so its top third is empty and it has at most three rows of text. A voter's
+ * box starts with "নাম:" at the top and has five or more. Seen on the box itself, so a misread
+ * word (the watermark runs across some of these boxes) cannot hide it.
+ */
+export function holdsNoVoter(c: GrayImage): boolean {
+  const rows = textRows(c);
+  return rows.length >= 1 && rows.length <= 3 && rows[0][0] > c.height * 0.3;
+}
+
 /**
  * The first line of text in a box crop: the serial and "নাম:" (lib/ocr/parse). Reading this
  * strip instead of the whole box is several times faster, and the voter's other details are

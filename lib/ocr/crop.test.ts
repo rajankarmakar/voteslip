@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { serialLine } from "./crop";
+import { holdsNoVoter, serialLine, textRows } from "./crop";
 import type { GrayImage } from "./image";
 
 /** A white crop with dark bands at the given [y0, y1) rows. */
@@ -29,5 +29,26 @@ describe("serialLine", () => {
 
   test("padding stops at the crop's edges", () => {
     expect(serialLine(crop(50, [[0, 20]]))!.height).toBe(28);
+  });
+});
+
+describe("holdsNoVoter", () => {
+  // row bands measured on real 209-px-high boxes
+  const voter = crop(209, [[7, 27], [33, 55], [58, 82], [92, 111], [113, 171]]);
+  const migrated = crop(209, [[82, 102], [103, 131]]);
+
+  test("a voter's box: text from the top, five rows", () => {
+    expect(textRows(voter)).toHaveLength(5);
+    expect(holdsNoVoter(voter)).toBe(false);
+  });
+
+  test("a মাইগ্রেট হয়েছে box: serial and note in the middle, top third empty", () => {
+    expect(textRows(migrated)).toEqual([[82, 102], [103, 131]]);
+    expect(holdsNoVoter(migrated)).toBe(true);
+  });
+
+  test("a blank box, or a voter's box with only its top rows inked, is not one", () => {
+    expect(holdsNoVoter(crop(209, []))).toBe(false);
+    expect(holdsNoVoter(crop(209, [[7, 27], [33, 55]]))).toBe(false);
   });
 });
