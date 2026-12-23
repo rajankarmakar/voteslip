@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin";
 import { ipHash } from "@/lib/audit";
+import { saveAppSettings } from "@/lib/data/admin-settings";
 import { activatePlan, cancelPlan, clerkAccount, setSuspended } from "@/lib/data/admin-user";
 import { allow } from "@/lib/ratelimit";
-import { activateSchema, suspendSchema, targetSchema } from "@/lib/validation/admin";
+import { activateSchema, appSettingsSchema, suspendSchema, targetSchema } from "@/lib/validation/admin";
 
 // The super admin's changes to one user. Each one: the admin check, the input checked, the
 // target a real Clerk account, then the change with its timeline event and audit row.
@@ -66,4 +67,21 @@ export async function unsuspendAction(raw: unknown): Promise<Result> {
   if (!p.success) return { ok: false, error: "invalid_request" };
   if (!(await setSuspended(s.adminId, p.data.userId, false, null, s.ip))) return { ok: false, error: "nothing_to_do" };
   return done(p.data.userId);
+}
+
+/** Prices and payment numbers. Returns whether anything changed (each save is logged). */
+export async function saveSettingsAction(
+  raw: unknown,
+): Promise<{ ok: true; changed: boolean } | { ok: false; error: "invalid_request" | "rate_limited" }> {
+  const adminId = await requireAdmin();
+  const p = appSettingsSchema.safeParse(raw);
+  if (!p.success) return { ok: false, error: "invalid_request" };
+  const ip = await ipHash();
+  if (!(await allow("settings", adminId, ip))) return { ok: false, error: "rate_limited" };
+  const changed = await saveAppSettings(adminId, p.data, ip);
+  if (changed.length) {
+    revalidatePath("/admin/settings");
+    revalidatePath("/admin/activity");
+  }
+  return { ok: true, changed: changed.length > 0 };
 }

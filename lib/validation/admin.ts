@@ -43,3 +43,39 @@ export const suspendSchema = z
   .strict();
 
 export const targetSchema = z.object({ userId: userIdSchema }).strict();
+
+/** An amount in taka, or nothing (not set yet). Bangla digits, commas and ৳ are fine. */
+const price = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((v) => toAsciiDigits(String(v ?? "")).replace(/[,\s৳]/g, ""))
+  .pipe(z.union([z.literal(""), z.string().regex(/^[0-9]{1,7}$/)]))
+  .transform((s) => (s === "" ? null : Number(s)))
+  .pipe(z.number().int().min(0).max(1_000_000).nullable());
+
+/** A phone number typed any way (Bangla digits, spaces, dashes, +88): plain digits, or nothing. */
+const phone = (re: RegExp) =>
+  z
+    .string()
+    .optional()
+    .transform((s) => toAsciiDigits(s ?? "").replace(/[\s\-().]/g, ""))
+    .pipe(z.union([z.literal(""), z.string().regex(re)]))
+    .transform((s) => s || null);
+
+/** Prices and payment numbers (the Upgrade page shows them). Empty = not set. */
+export const appSettingsSchema = z
+  .object({
+    price6mBdt: price,
+    price12mBdt: price,
+    // a bKash personal or merchant number, 01XXXXXXXXX (a +88 prefix is dropped)
+    bkashNumber: z
+      .string()
+      .optional()
+      .transform((s) => toAsciiDigits(s ?? "").replace(/[\s\-().]/g, "").replace(/^\+?88(?=01)/, ""))
+      .pipe(z.union([z.literal(""), z.string().regex(/^01[3-9][0-9]{8}$/)]))
+      .transform((s) => s || null),
+    contactPhone: phone(/^\+?[0-9]{6,15}$/),
+    paymentNote: optional(500),
+  })
+  .strict();
+export type AppSettingsInput = z.infer<typeof appSettingsSchema>;
