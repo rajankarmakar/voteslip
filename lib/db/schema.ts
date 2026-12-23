@@ -175,6 +175,86 @@ export const auditLog = pgTable("audit_log", {
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// ---- Subscriptions (migration 0021). The super_admin table is owner-only: the app never
+// reads it, it asks is_super_admin() (lib/admin). The voter tables give the admin no access.
+
+export const PLANS = ["6m", "12m"] as const;
+export type Plan = (typeof PLANS)[number];
+export const PAYMENT_METHODS = ["cash", "bkash", "bank"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export const ACCOUNT_EVENT_KINDS = [
+  "joined",
+  "activated",
+  "renewed",
+  "cancelled",
+  "expired",
+  "reminder_7d",
+  "reminder_1d",
+  "suspended",
+  "unsuspended",
+] as const;
+export type AccountEventKind = (typeof ACCOUNT_EVENT_KINDS)[number];
+
+/** One paid period; a renewal is a new row. Never deleted: it is the payment history. */
+export const subscriptions = pgTable("subscriptions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: text("owner_id").notNull(),
+  plan: text("plan").$type<Plan>().notNull(),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  amountBdt: integer("amount_bdt").notNull(),
+  method: text("method").$type<PaymentMethod>().notNull(),
+  /** bKash TrxID, bank reference or receipt number: optional */
+  reference: text("reference"),
+  note: text("note"),
+  createdBy: text("created_by").notNull(),
+  createdAt: createdAt(),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  cancelledBy: text("cancelled_by"),
+});
+
+/** Absent row = active. Only the admin writes it. */
+export const accountStatus = pgTable("account_status", {
+  ownerId: text("owner_id").primaryKey(),
+  suspended: boolean("suspended").notNull().default(false),
+  reason: text("reason"),
+  updatedAt: updatedAt(),
+  updatedBy: text("updated_by").notNull(),
+});
+
+/** One row per PDF counted against the free plan (a list generated, not reused). */
+export const pdfUsage = pgTable("pdf_usage", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  ownerId: text("owner_id").notNull(),
+  documentId: uuid("document_id").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The account timeline the user and the admin both see. */
+export const accountEvents = pgTable("account_events", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  ownerId: text("owner_id").notNull(),
+  kind: text("kind").$type<AccountEventKind>().notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  subscriptionId: uuid("subscription_id"),
+  detail: jsonb("detail").$type<Record<string, string | number | null>>().notNull().default({}),
+  /** the admin who did it; null = the system */
+  createdBy: text("created_by"),
+});
+
+/** One row: prices and payment numbers for the Upgrade page (null = not set yet). */
+export const appSettings = pgTable("app_settings", {
+  singleton: boolean("singleton").primaryKey().default(true),
+  price6mBdt: integer("price_6m_bdt"),
+  price12mBdt: integer("price_12m_bdt"),
+  bkashNumber: text("bkash_number"),
+  contactPhone: text("contact_phone"),
+  paymentNote: text("payment_note"),
+  freePdfsPerMonth: integer("free_pdfs_per_month").notNull().default(3),
+  updatedAt: updatedAt(),
+  updatedBy: text("updated_by"),
+});
+
 // Global read-only reference tables (no owner_id, no RLS)
 export const geoDivision = pgTable("geo_division", {
   id: integer("id").primaryKey(),
