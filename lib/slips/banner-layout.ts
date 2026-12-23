@@ -1,15 +1,20 @@
 // The banner slip design's layout (lib/pdf/slip.ts draws it, app/(app)/home/BannerPreview shows
 // it), in tenths of a millimetre, y DOWN from the slip's top-left. Pure: no I/O, browser-safe.
 //
-// 6 per page: 88 × 97 mm slips, 3 columns × 2 rows on A4 landscape (the user's sample sheet).
-// 4 per page: 97 × 139 mm slips, 2 × 2 on A4 portrait: taller, so a squarer picture fills the
-// width too. From the top: the list's picture across the full width (inside the border), a
-// thick rule, the centre row, the area + ward row, then the voter's box copied from the list.
+// Four sheets, A4 either way up (lib/slips/sheet):
+//   6 per page, landscape: 88 × 97 mm slips, 3 columns × 2 rows (the user's sample sheet).
+//   6 per page, portrait:  97 × 90 mm slips, 2 × 3.
+//   4 per page, portrait:  97 × 139 mm slips, 2 × 2: taller, so a squarer picture fills the width.
+//   4 per page, landscape: 139 × 97 mm slips, 2 × 2: wide, so a wide picture fills it.
+// From the top: the list's picture across the full width (inside the border), a thick rule,
+// the centre row, the area + ward row, then the voter's box copied from the list.
 //
 // The picture keeps its shape: it fills the full width and the banner is as tall as that makes
 // it, up to the most that still leaves the voter's box readable. A picture squarer than that
 // is centred in the tallest banner with white at its sides. With no picture, the header lines
-// stand in a fixed-height text banner.
+// stand in a fixed-height text banner. bestPicture() gives the shape that fills it exactly.
+
+import { legacyOrientation, type Orientation } from "@/lib/slips/sheet";
 
 export type BannerPerPage = 4 | 6;
 
@@ -40,14 +45,28 @@ type Spec = {
 };
 
 const COMMON = { border: 5, inset: 18, rule: 6, bar: 8, minBannerH: 200 } as const;
+const LANDSCAPE = { w: 2970, h: 2100 } as const;
+const PORTRAIT = { w: 2100, h: 2970 } as const;
 
-export const BANNERS: Record<BannerPerPage, Spec> = {
-  6: { ...COMMON, sheet: { w: 2970, h: 2100 }, w: 880, h: 970, colGap: 80, rowGap: 60, cols: 3, rows: 2, info: 36, infoLh: 50, textBannerH: 430, minVoterH: 280 },
-  4: { ...COMMON, sheet: { w: 2100, h: 2970 }, w: 970, h: 1390, colGap: 60, rowGap: 60, cols: 2, rows: 2, info: 40, infoLh: 56, textBannerH: 560, minVoterH: 320 },
+export const BANNERS: Record<BannerPerPage, Record<Orientation, Spec>> = {
+  6: {
+    landscape: { ...COMMON, sheet: LANDSCAPE, w: 880, h: 970, colGap: 80, rowGap: 60, cols: 3, rows: 2, info: 36, infoLh: 50, textBannerH: 430, minVoterH: 280 },
+    portrait: { ...COMMON, sheet: PORTRAIT, w: 970, h: 900, colGap: 60, rowGap: 60, cols: 2, rows: 3, info: 36, infoLh: 50, textBannerH: 430, minVoterH: 280 },
+  },
+  4: {
+    portrait: { ...COMMON, sheet: PORTRAIT, w: 970, h: 1390, colGap: 60, rowGap: 60, cols: 2, rows: 2, info: 40, infoLh: 56, textBannerH: 560, minVoterH: 320 },
+    // a wide slip: the voter's box gets more height, so it is not lost in the width
+    landscape: { ...COMMON, sheet: LANDSCAPE, w: 1390, h: 970, colGap: 60, rowGap: 60, cols: 2, rows: 2, info: 40, infoLh: 56, textBannerH: 420, minVoterH: 360 },
+  },
 };
 
-/** The 6-per-page design (the default wherever a page size is not given). */
-export const BANNER = BANNERS[6];
+/** One sheet's spec; the orientation defaults to the one the design always had at that size. */
+export function bannerSpec(perPage: BannerPerPage = 6, orientation: Orientation = legacyOrientation("banner", perPage)): Spec {
+  return BANNERS[perPage][orientation];
+}
+
+/** The 6-per-page landscape design (the default wherever a page is not given). */
+export const BANNER = BANNERS[6].landscape;
 
 export type Box = { x: number; y: number; w: number; h: number };
 
@@ -65,20 +84,20 @@ export type BannerLayout = {
 };
 
 /** The tallest banner that still leaves the voter's box `minVoterH`. */
-export function maxBannerH(perPage: BannerPerPage = 6): number {
-  const B = BANNERS[perPage];
+export function maxBannerH(perPage: BannerPerPage = 6, orientation?: Orientation): number {
+  const B = bannerSpec(perPage, orientation);
   return B.h - B.border - B.rule - 8 - 2 * B.infoLh - 10 - B.minVoterH - B.inset;
 }
 
 /** Lay out one slip for a picture of `pic` pixels (null: no picture). */
-export function bannerLayout(pic: { w: number; h: number } | null, perPage: BannerPerPage = 6): BannerLayout {
-  const B = BANNERS[perPage];
+export function bannerLayout(pic: { w: number; h: number } | null, perPage: BannerPerPage = 6, orientation?: Orientation): BannerLayout {
+  const B = bannerSpec(perPage, orientation);
   let banner: Box;
   let picture: Box | null = null;
   if (pic && pic.w > 0 && pic.h > 0) {
     const w = B.w - 2 * B.border;
     const full = (w * pic.h) / pic.w;
-    const h = Math.max(B.minBannerH, Math.min(maxBannerH(perPage), full));
+    const h = Math.max(B.minBannerH, Math.min(maxBannerH(perPage, orientation), full));
     banner = { x: B.border, y: B.border, w, h };
     const k = Math.min(w / pic.w, h / pic.h);
     const pw = pic.w * k;
@@ -97,8 +116,8 @@ export function bannerLayout(pic: { w: number; h: number } | null, perPage: Bann
 }
 
 /** Top-left corner of slot `slot` on the sheet (slots run down each column, lib/slips/order). */
-export function bannerSlotTopLeft(slot: number, perPage: BannerPerPage = 6): { x: number; y: number } {
-  const B = BANNERS[perPage];
+export function bannerSlotTopLeft(slot: number, perPage: BannerPerPage = 6, orientation?: Orientation): { x: number; y: number } {
+  const B = bannerSpec(perPage, orientation);
   const usedW = B.cols * B.w + (B.cols - 1) * B.colGap;
   const usedH = B.rows * B.h + (B.rows - 1) * B.rowGap;
   const mx = (B.sheet.w - usedW) / 2;
@@ -106,4 +125,19 @@ export function bannerSlotTopLeft(slot: number, perPage: BannerPerPage = 6): { x
   const col = Math.floor(slot / B.rows);
   const row = slot % B.rows;
   return { x: mx + col * (B.w + B.colGap), y: my + row * (B.h + B.rowGap) };
+}
+
+/**
+ * The picture that fills a slip's banner exactly: full width, as tall as the banner may be.
+ * `ratio` is width ÷ height; `px` the size to make it, at most the 1600 px a poster is stored at
+ * (lib/reencode POSTER_MAX_SIDE), which prints at about 290 dpi on the widest banner.
+ * A wider picture still fills the width (with a shorter banner); a squarer one gets white sides.
+ */
+export function bestPicture(perPage: BannerPerPage, orientation: Orientation): { ratio: number; px: { w: number; h: number } } {
+  const B = bannerSpec(perPage, orientation);
+  const w = B.w - 2 * B.border;
+  const ratio = w / maxBannerH(perPage, orientation);
+  const long = 1600;
+  const px = ratio >= 1 ? { w: long, h: Math.round(long / ratio / 10) * 10 } : { w: Math.round((long * ratio) / 10) * 10, h: long };
+  return { ratio, px };
 }

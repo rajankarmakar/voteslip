@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BANNERS, bannerLayout, bannerSlotTopLeft, type Box } from "@/lib/slips/banner-layout";
+import { bannerLayout, bannerSlotTopLeft, bannerSpec, type Box } from "@/lib/slips/banner-layout";
+import type { Orientation } from "@/lib/slips/sheet";
 import { fmtDigits } from "@/lib/text";
 import { firstSheetAction } from "../actions";
 import type { PreviewText } from "./SlipPreview";
 
 // The banner design (lib/pdf/slip.ts, bannerFrameOperators) as its first printed sheet: A4
-// landscape, 3 columns × 2 rows, laid out by the same lib/slips/banner-layout as the PDF. Once the
+// either way up, laid out by the same lib/slips/banner-layout as the PDF. Once the
 // list is checked, each slot shows the real voter box of that slot, cut from the user's own PDF
 // in this browser (only box positions come from the server). Until then: grey placeholders.
 
@@ -92,6 +93,7 @@ export function BannerPreview({
   pictureUrl,
   boxes,
   perPage,
+  orientation,
   maxWidth = 560,
 }: {
   text: PreviewText;
@@ -99,12 +101,12 @@ export function BannerPreview({
   /** the list's picture; null: the header lines stand in the banner as text */
   pictureUrl: string | null;
   boxes: SheetBoxes | null;
-  /** 6: 3 × 2 on A4 landscape; 4: 2 × 2 on A4 portrait */
   perPage: 4 | 6;
+  orientation: Orientation;
   /** the sheet fills its container's width up to this (a portrait sheet: about 0.7 of it, so it is no taller) */
   maxWidth?: number;
 }) {
-  const cap = perPage === 4 ? Math.round(maxWidth * 0.71) : maxWidth;
+  const cap = orientation === "portrait" ? Math.round(maxWidth * 0.71) : maxWidth;
   const outer = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(cap);
   useEffect(() => {
@@ -125,9 +127,9 @@ export function BannerPreview({
     return () => void (img.onload = null);
   }, [pictureUrl]);
   const pic = pictureUrl ? (size?.url === pictureUrl ? size : { w: 2, h: 1 }) : null; // 2:1 until it is read
-  const B = BANNERS[perPage];
+  const B = bannerSpec(perPage, orientation);
   const SHEET = B.sheet;
-  const L = bannerLayout(pic, perPage);
+  const L = bannerLayout(pic, perPage, orientation);
 
   const scale = width / SHEET.w;
   const ward = text.wardNo ? fmtDigits(String(text.wardNo).padStart(2, "0"), digits) : "";
@@ -143,7 +145,7 @@ export function BannerPreview({
           {Array.from({ length: perPage }, (_, slot) => {
             const box = boxes ? boxes.slots[slot] : undefined;
             if (boxes && box === null) return null; // empty slot after the last voter
-            const tl = bannerSlotTopLeft(slot, perPage);
+            const tl = bannerSlotTopLeft(slot, perPage, orientation);
             return (
               <div key={slot} style={{ position: "absolute", left: tl.x, top: tl.y, width: B.w, height: B.h, background: "#fff" }}>
                 {L.picture && pictureUrl ? (

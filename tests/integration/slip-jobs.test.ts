@@ -256,7 +256,7 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
 
     // the banner design at 4 per page: 2 × 2 on A4 portrait
     const { listDetailsSchema } = await import("@/lib/validation/slip");
-    const d = listDetailsSchema.parse({ ...details, perPage: 4, design: "banner" });
+    const d = listDetailsSchema.parse({ ...details, perPage: 4, design: "banner", orientation: "portrait" });
     await lists.updateListDetails(A, id, d);
     expect(await slips.getSlipJob(A, id)).toEqual({ state: "stale" });
     await slips.requestSlips(A, id);
@@ -268,6 +268,11 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     const pdf = await PDFDocument.load(await r2.readObject(key));
     expect(pdf.getPageCount()).toBe(4); // 14 voters, 4 per page
     expect(pdf.getPage(0).getHeight()).toBeGreaterThan(pdf.getPage(0).getWidth()); // portrait
+    // the orientation it always had (banner 4: portrait) hashes as before 0020; the other way up does not
+    const src = await sourceKey(A, id);
+    const portrait = slips.fingerprint({ ...job.spec, orientation: "portrait" }, src, 14);
+    expect(slips.fingerprint({ ...job.spec, orientation: undefined }, src, 14)).toBe(portrait);
+    expect(slips.fingerprint({ ...job.spec, orientation: "landscape" }, src, 14)).not.toBe(portrait);
 
     // a different picture is printed differently: stale again
     const other = await uploadFile(A, jpeg("#888"), "image", "other.jpg");

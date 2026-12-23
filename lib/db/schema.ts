@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { SlipDesign, SlipText } from "@/lib/pdf/slip";
+import type { Orientation } from "@/lib/slips/sheet";
 import { DEFAULT_SLIP_TEXT } from "@/lib/validation/slip";
 
 export const gender = pgEnum("gender", ["male", "female"]);
@@ -70,8 +71,10 @@ export const voterDocuments = pgTable("voter_documents", {
   slipLine2: text("slip_line2").notNull().default(""),
   slipFooter: text("slip_footer").notNull().default(""),
   perPage: integer("per_page").$type<PerPage>().notNull().default(6),
-  /** Slip design (migration 0018); 'banner' is always 6 per page. */
+  /** Slip design (migration 0018). */
   design: text("design").$type<SlipDesign>().notNull().default("classic"),
+  /** The printed sheet's orientation (migration 0020, lib/slips/sheet). */
+  orientation: text("orientation").$type<Orientation>().notNull().default("landscape"),
   /**
    * Picture in the gallery: shown on the QR page, and printed as the banner of the 'banner'
    * design (never on 'classic' slips); null = none.
@@ -134,6 +137,8 @@ export type JobSpec = {
   design?: SlipDesign;
   /** banner only: the picture to print, or null for the text banner */
   pictureKey?: string | null;
+  /** Absent (jobs from before 0020): the design's old fixed orientation. */
+  orientation?: Orientation;
 };
 export type SlipJobStatus = "queued" | "done" | "failed";
 export type SlipPartStatus = "queued" | "running" | "done" | "failed";

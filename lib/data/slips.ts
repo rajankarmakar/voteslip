@@ -9,6 +9,7 @@ import { files, pdfUsage, slipJobs, slipParts, userSettings, voterDocuments, vot
 import { withUser, type Tx } from "@/lib/db/tenant";
 import { deleteObjects, presignGet } from "@/lib/r2";
 import { partsFor } from "@/lib/slips/order";
+import { legacyOrientation } from "@/lib/slips/sheet";
 
 // A list's slip PDFs (migration 0014). Asking makes a job (or reuses the one whose settings
 // still match); workers (lib/slips/worker.ts) make its parts; the user downloads each part.
@@ -36,6 +37,9 @@ export function fingerprint(spec: JobSpec, sourceKey: string, total: number): st
   const base: unknown[] = [spec.perPage, spec.text, spec.qrUrl, sourceKey, total];
   // "banner-2": the full-width picture layout; PDFs from the first banner layout are made again
   if (spec.design === "banner") base.push("banner-2", spec.pictureKey ?? null);
+  // only a list printed the other way up from before 0020 hashes its orientation
+  const o = spec.orientation ?? legacyOrientation(spec.design, spec.perPage);
+  if (o !== legacyOrientation(spec.design, spec.perPage)) base.push({ orientation: o });
   const canon = JSON.stringify(base);
   return createHash("sha256").update(canon).digest("hex");
 }
@@ -57,6 +61,7 @@ async function currentMany(tx: Tx, userId: string, ids: string[], lock = false):
       r2Key: files.r2Key,
       perPage: voterDocuments.perPage,
       design: voterDocuments.design,
+      orientation: voterDocuments.orientation,
       pictureKey: picture.r2Key,
       line1: voterDocuments.slipLine1,
       line2: voterDocuments.slipLine2,
@@ -97,6 +102,7 @@ async function currentMany(tx: Tx, userId: string, ids: string[], lock = false):
       qrUrl: qrUrlFor(doc.qrCode),
       // only the banner design prints the picture, so only it carries (and hashes) it
       ...(doc.design === "banner" ? { design: "banner" as const, pictureKey: doc.pictureKey } : {}),
+      orientation: doc.orientation,
     };
     out.set(doc.id, { spec, fingerprint: fingerprint(spec, doc.r2Key, total), total });
   }
