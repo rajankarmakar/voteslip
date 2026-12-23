@@ -2,8 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdminOrNotFound } from "@/lib/admin";
 import { SOON_DAYS } from "@/lib/billing/admin-users";
-import { adminUserDetail, clerkAccount, type EventRow } from "@/lib/data/admin-user";
-import type { Dict } from "@/lib/i18n";
+import { Timeline } from "@/components/Timeline";
+import { upcoming } from "@/lib/billing/timeline";
+import { adminUserDetail, clerkAccount } from "@/lib/data/admin-user";
 import { getUi } from "@/lib/i18n/server";
 import { fmtDigits, fmtNumber } from "@/lib/text";
 import { userIdSchema } from "@/lib/validation/admin";
@@ -13,36 +14,6 @@ import { ActivateForm, CancelButton, SuspendForm, UnsuspendButton } from "./User
 // One user, for the super admin (approved design: artifact AxYt5JpWNPhzvoFm31Whgo, board
 // AdminUser): plan and its progress, activate or renew after a payment, payments, PDF counts,
 // the account timeline (the same one the user sees), suspend. Never any voter data.
-
-function eventText(e: EventRow, t: Dict): string {
-  const d = e.detail;
-  const plan = d.plan === "6m" || d.plan === "12m" ? t.adminUser.planOf[d.plan] : "";
-  const method = d.method === "cash" || d.method === "bkash" || d.method === "bank" ? t.admin.method[d.method] : "";
-  switch (e.kind) {
-    case "joined":
-      return t.adminUser.event.joined;
-    case "activated":
-      return t.adminUser.event.activated(plan, method);
-    case "renewed":
-      return t.adminUser.event.renewed(plan, method);
-    case "cancelled":
-      return t.adminUser.event.cancelled;
-    case "expired":
-      return t.adminUser.event.expired;
-    case "reminder_7d":
-      return t.adminUser.event.reminder7d;
-    case "reminder_1d":
-      return t.adminUser.event.reminder1d;
-    case "suspended":
-      return t.adminUser.event.suspended(String(d.reason ?? ""));
-    case "unsuspended":
-      return t.adminUser.event.unsuspended;
-  }
-}
-
-const dot = { good: "bg-[var(--color-primary)]", warn: "bg-[#c26a12]", bad: "bg-[#a1251b]", plain: "bg-[#8a978f]" };
-const dotOf = (k: EventRow["kind"]): keyof typeof dot =>
-  k === "activated" || k === "renewed" || k === "unsuspended" ? "good" : k === "suspended" ? "bad" : k.startsWith("reminder") ? "warn" : "plain";
 
 export default async function AdminUserPage({ params }: PageProps<"/admin/users/[id]">) {
   const adminId = await requireAdminOrNotFound();
@@ -203,35 +174,14 @@ export default async function AdminUserPage({ params }: PageProps<"/admin/users/
           <section className="card flex flex-col gap-3">
             <h2 className="m-0 text-[19px]">{t.adminUser.timeline}</h2>
             <span className="sub text-[13px]">{t.adminUser.timelineNote}</span>
-            <ol className="m-0 ml-[5px] list-none border-l-2 border-[#e3e9e5] p-0 pt-1">
-              {u.run && (
-                <li className="relative pb-4 pl-5">
-                  <span aria-hidden="true" className="absolute -left-[7px] top-1.5 h-3 w-3 rounded-full border-2 border-[#c26a12] bg-white" />
-                  <span className="flex flex-col gap-0.5">
-                    <span className="sub text-[13px]">
-                      <Pill kind="warn">{t.adminUser.upcoming}</Pill> {day(u.run.endsAt, digits)}
-                    </span>
-                    <span className="text-[15px]">{t.adminUser.endsThenFree(freeLimit ?? 3)}</span>
-                  </span>
-                </li>
-              )}
-              {u.events.map((ev) => (
-                <li key={ev.id} className="relative pb-4 pl-5">
-                  <span aria-hidden="true" className={`absolute -left-[7px] top-1.5 h-3 w-3 rounded-full ${dot[dotOf(ev.kind)]}`} />
-                  <span className="flex flex-col gap-0.5">
-                    <span className="sub text-[13px]">{day(ev.at, digits)}</span>
-                    <span className="text-[15px]">{eventText(ev, t)}</span>
-                  </span>
-                </li>
-              ))}
-              <li className="relative pb-1 pl-5">
-                <span aria-hidden="true" className={`absolute -left-[7px] top-1.5 h-3 w-3 rounded-full ${dot.plain}`} />
-                <span className="flex flex-col gap-0.5">
-                  <span className="sub text-[13px]">{day(account.joinedAt, digits)}</span>
-                  <span className="text-[15px]">{t.adminUser.event.joined}</span>
-                </span>
-              </li>
-            </ol>
+            <Timeline
+              events={u.events}
+              upcoming={upcoming(u.run, u.events, u.now)}
+              joinedAt={account.joinedAt}
+              freeLimit={freeLimit ?? 3}
+              t={t}
+              digits={digits}
+            />
           </section>
 
           <section id="suspend" className="card flex scroll-mt-6 flex-col gap-3 !border-[#f0c9c4]">

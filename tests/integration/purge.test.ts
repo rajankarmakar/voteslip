@@ -250,7 +250,7 @@ describe.skipIf(!ready)("delete all data, webhook, purge", () => {
         expect((await get(`Bearer ${"s".repeat(31)}`)).status).toBe(401);
         const ok = await get(`Bearer ${"s".repeat(32)}`);
         expect(ok.status).toBe(200);
-        expect(await ok.json()).toEqual({ documents: 0, files: 0 });
+        expect(await ok.json()).toMatchObject({ documents: 0, files: 0 }); // plus the plan job's reminders and expired
         delete process.env.CRON_SECRET;
         expect((await get("Bearer ")).status).toBe(401); // unset secret never matches
       } finally {
