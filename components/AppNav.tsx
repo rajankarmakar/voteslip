@@ -61,6 +61,18 @@ const SETTINGS: Item = {
   ),
 };
 
+// Shown only to the super admin (the layout asks is_super_admin()); /admin 404s for anyone else.
+const ADMIN: Item = {
+  href: "/admin",
+  label: "admin",
+  icon: (
+    <svg {...svg}>
+      <path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" />
+      <path d="M9 12l2 2 4-4" />
+    </svg>
+  ),
+};
+
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -83,7 +95,7 @@ function NavLink({ item, pathname }: { item: Item; pathname: string }) {
 }
 
 /** The menu links: a column in the sidebar, a scrolling row on a phone. */
-export function AppNav({ account }: { account: ReactNode }) {
+export function AppNav({ account, isAdmin = false }: { account: ReactNode; isAdmin?: boolean }) {
   const pathname = usePathname();
   const t = useT();
   return (
@@ -94,6 +106,7 @@ export function AppNav({ account }: { account: ReactNode }) {
         ))}
       </nav>
       <div className="flex items-center gap-1 md:mt-auto md:flex-col md:items-stretch md:border-t md:border-[#e6ebe7] md:pt-3.5">
+        {isAdmin && <NavLink item={ADMIN} pathname={pathname} />}
         <NavLink item={SETTINGS} pathname={pathname} />
         <div className="flex min-h-11 items-center px-3.5">{account}</div>
       </div>
