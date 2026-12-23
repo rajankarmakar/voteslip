@@ -1,16 +1,100 @@
+import Link from "next/link";
 import { requireAdminOrNotFound } from "@/lib/admin";
+import { SOON_DAYS } from "@/lib/billing/admin-users";
+import { adminUsers } from "@/lib/data/admin-users";
 import { getUi } from "@/lib/i18n/server";
+import { fmtNumber } from "@/lib/text";
+import { DaysLeft, day, today } from "./ui";
 
-// The admin's home. Its numbers (users, plans, PDFs this month) come with the users list.
+// The admin's overview (approved design: artifact AxYt5JpWNPhzvoFm31Whgo, board Main): the
+// numbers, and the plans ending within a week. No voter data. Recent activity joins with the
+// activity log.
+
+function Stat({ label, value, note, tone }: { label: string; value: string; note: string; tone?: "warn" | "bad" }) {
+  const color = tone === "warn" ? "text-[#8a4107]" : tone === "bad" ? "text-[#a1251b]" : "";
+  return (
+    <div className="card flex flex-col gap-1 !px-5">
+      <span className="sub text-[14px]">{label}</span>
+      <span className={`text-[32px] font-bold leading-tight ${color}`}>{value}</span>
+      <span className="sub text-[13px]">{note}</span>
+    </div>
+  );
+}
+
 export default async function AdminOverview() {
   const userId = await requireAdminOrNotFound();
-  const { t } = await getUi(userId);
+  const [{ digits, t }, { overview: o, now }] = await Promise.all([getUi(userId), adminUsers(userId)]);
+  const n = (v: number) => fmtNumber(v, digits);
+  const methods = (["bkash", "cash", "bank"] as const).filter((m) => o.byMethod[m] > 0).sort((a, b) => o.byMethod[b] - o.byMethod[a]);
+  const [top, ...rest] = methods;
   return (
     <>
-      <header className="flex flex-col gap-0.5">
-        <span className="sub text-[13px]">{t.admin.title}</span>
-        <h1 className="m-0 text-[30px] font-bold leading-tight">{t.admin.overview}</h1>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-0.5">
+          <span className="sub text-[13px]">{t.admin.title}</span>
+          <h1 className="m-0 text-[30px] font-bold leading-tight">{t.admin.overview}</h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="sub text-[14px]">{today(now, digits)}</span>
+          <Link href="/admin/users" className="btn no-underline">
+            {t.admin.findUsers}
+          </Link>
+        </div>
       </header>
+
+      <section aria-label={t.admin.numbers} className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
+        <Stat label={t.admin.totalUsers} value={n(o.users)} note={t.admin.newThisMonth(o.newThisMonth)} />
+        <Stat label={t.admin.activeSubs} value={n(o.active)} note={t.admin.byPlan(o.byPlan["6m"], o.byPlan["12m"])} />
+        <Stat label={t.admin.endingSoon(SOON_DAYS)} value={n(o.soon.length)} note={t.admin.remind} tone={o.soon.length ? "warn" : undefined} />
+        <Stat label={t.admin.onFree} value={n(o.free)} note={t.admin.expiredToFree(o.expiredToFree)} />
+        <Stat label={t.admin.suspended} value={n(o.suspended)} note={t.admin.pdfStopped} tone={o.suspended ? "bad" : undefined} />
+        <Stat label={t.admin.revenue} value={t.admin.money(o.revenueBdt)} note={t.admin.payments(o.paymentsThisMonth)} />
+        <Stat label={t.admin.pdfsThisMonth} value={n(o.pdfsThisMonth)} note={t.admin.fromFree(o.pdfsFromFree)} />
+        <Stat
+          label={t.admin.methods}
+          value={top ? t.admin.methodCount(t.admin.method[top], o.byMethod[top]) : "—"}
+          note={rest.length ? rest.map((m) => t.admin.methodCount(t.admin.method[m], o.byMethod[m])).join(" · ") : top ? "" : t.admin.noPayments}
+        />
+      </section>
+
+      <section className="card !p-0 overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
+          <h2 className="m-0 text-[19px]">{t.admin.endingSoon(SOON_DAYS)}</h2>
+          <Link href="/admin/users?status=soon" className="text-[14px] font-semibold">
+            {t.admin.seeAll}
+          </Link>
+        </div>
+        {o.soon.length === 0 ? (
+          <p className="sub px-5 pb-5">{t.admin.noneEndingSoon(SOON_DAYS)}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="tbl min-w-[520px]">
+              <thead>
+                <tr>
+                  <th scope="col">{t.admin.colUser}</th>
+                  <th scope="col">{t.admin.colPlan}</th>
+                  <th scope="col">{t.admin.colEnds}</th>
+                  <th scope="col">{t.admin.colLeft}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {o.soon.slice(0, 10).map((r) => (
+                  <tr key={r.id}>
+                    <th scope="row" className="!font-semibold !text-[var(--color-ink)]">
+                      {r.name ?? r.email ?? t.admin.noName}
+                    </th>
+                    <td>{r.plan ? t.admin.planName[r.plan] : "—"}</td>
+                    <td>{r.endsAt ? day(r.endsAt, digits) : "—"}</td>
+                    <td>
+                      <DaysLeft row={r} t={t} long />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
       <p className="sub text-[13px]">{t.admin.noVoterData}</p>
     </>
   );

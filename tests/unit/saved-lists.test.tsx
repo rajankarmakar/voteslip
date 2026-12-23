@@ -4,7 +4,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { HomeRow } from "@/lib/data/lists";
 import type { SlipJobView } from "@/lib/data/slips";
 
+// mock.module lasts for the whole test run: keep Next's real exports (notFound, redirect, ...)
+// for the server code later files import, and replace only the client hooks.
+const realNavigation = { ...(await import("next/navigation")) };
 mock.module("next/navigation", () => ({
+  ...realNavigation,
   usePathname: () => "/",
   useRouter: () => ({ replace: () => {}, refresh: () => {}, push: () => {} }),
   useSearchParams: () => new URLSearchParams(),

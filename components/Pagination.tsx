@@ -25,7 +25,7 @@ export function Pagination({
   size: number;
   digits: "bn" | "en";
   /** What is counted: the word after the total. */
-  label?: "items" | "lists" | "files";
+  label?: "items" | "lists" | "files" | "users";
 }) {
   const t = makeT(useLang().lang, digits); // the bar's own digit style
   const router = useRouter();

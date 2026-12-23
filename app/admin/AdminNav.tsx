@@ -4,13 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
-import type { Dict } from "@/lib/i18n";
 
-// The admin sidebar's links. Users, prices and the activity log join as their pages land.
+// The admin sidebar's links. Prices and the activity log join as their pages land.
 
 const svg = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
-type Item = { href: string; label: keyof Dict["admin"]; icon: ReactNode };
+type Item = { href: string; label: "overview" | "users" | "backToApp"; icon: ReactNode };
 
 const ITEMS: Item[] = [
   {
@@ -20,6 +19,18 @@ const ITEMS: Item[] = [
       <svg {...svg}>
         <path d="M3 11l9-7 9 7" />
         <path d="M5 10v10h14V10" />
+      </svg>
+    ),
+  },
+  {
+    href: "/admin/users",
+    label: "users",
+    icon: (
+      <svg {...svg}>
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5" />
+        <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8" />
+        <path d="M18 14.8c1.9.7 3.1 2.4 3.5 5.2" />
       </svg>
     ),
   },
