@@ -100,7 +100,9 @@ export default async function AdminUsersPage({ searchParams }: PageProps<"/admin
                     <tr key={r.id}>
                       <th scope="row" className="!font-normal !text-[var(--color-ink)]">
                         <span className="flex flex-col">
-                          <span className="font-semibold">{r.name ?? <span className="sub font-normal">{t.admin.noName}</span>}</span>
+                          <Link href={`/admin/users/${r.id}`} className="font-semibold text-[var(--color-ink)] no-underline hover:underline">
+                            {r.name ?? <span className="sub font-normal">{t.admin.noName}</span>}
+                          </Link>
                           {r.email && <span className="sub text-[13px]">{r.email}</span>}
                         </span>
                       </th>

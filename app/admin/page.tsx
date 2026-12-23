@@ -81,7 +81,9 @@ export default async function AdminOverview() {
                 {o.soon.slice(0, 10).map((r) => (
                   <tr key={r.id}>
                     <th scope="row" className="!font-semibold !text-[var(--color-ink)]">
-                      {r.name ?? r.email ?? t.admin.noName}
+                      <Link href={`/admin/users/${r.id}`} className="text-[var(--color-ink)] no-underline hover:underline">
+                        {r.name ?? r.email ?? t.admin.noName}
+                      </Link>
                     </th>
                     <td>{r.plan ? t.admin.planName[r.plan] : "—"}</td>
                     <td>{r.endsAt ? day(r.endsAt, digits) : "—"}</td>
