@@ -51,6 +51,15 @@ export const bn = (n: N) => ({
     makeAgain: "আবার তৈরি করুন",
     listTitle: (place: string, gender: "male" | "female") => `${place} — ${gender === "male" ? "পুরুষ" : "মহিলা"}`,
   },
+  // why a new PDF can't be made now (the plan states in the design)
+  blocked: {
+    expired: (limit: number, resets: string) =>
+      `সাবস্ক্রিপশনের মেয়াদ শেষ হয়েছে। আবার চালু করতে সাবস্ক্রিপশন নবায়ন করুন। ${resets} আবার ${n(limit)}টি ফ্রি পিডিএফ পাবেন।`,
+    freeLimit: (limit: number, resets: string) =>
+      `এই মাসের ${n(limit)}টি ফ্রি পিডিএফ শেষ। ${resets} আবার ${n(limit)}টি পাবেন, অথবা আপগ্রেড করুন।`,
+    suspended: "আপনার অ্যাকাউন্ট স্থগিত আছে। তালিকা দেখতে পারবেন, কিন্তু পিডিএফ তৈরি করা যাবে না।",
+    because: (note: string) => `কারণ: ${note}`,
+  },
   nav: {
     dashboard: "ড্যাশবোর্ড",
     media: "মিডিয়া",
