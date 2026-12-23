@@ -65,6 +65,16 @@ export const bn = (n: N) => ({
     media: "মিডিয়া",
     generated: "তৈরি পিডিএফ",
     settings: "সেটিংস",
+    admin: "অ্যাডমিন",
+  },
+  // the super admin's pages (/admin); the admin never sees voter data
+  admin: {
+    title: "সুপার অ্যাডমিন",
+    menu: "অ্যাডমিন মেনু",
+    overview: "ওভারভিউ",
+    backToApp: "নিজের ড্যাশবোর্ডে ফিরুন",
+    onlyAdmin: "একমাত্র অ্যাডমিন · স্ক্রিপ্ট দিয়ে তৈরি",
+    noVoterData: "অ্যাডমিন কারও ভোটার তালিকা বা ফাইল দেখতে পান না।",
   },
   pager: {
     shown: (total: number, label: string, from: number, to: number) => `মোট ${n(total)} ${label} · ${n(from)}–${n(to)} দেখানো হচ্ছে`,

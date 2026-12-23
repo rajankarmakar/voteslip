@@ -64,6 +64,15 @@ export const en = (n: N): Dict => ({
     media: "Media",
     generated: "Generated PDFs",
     settings: "Settings",
+    admin: "Admin",
+  },
+  admin: {
+    title: "Super admin",
+    menu: "Admin menu",
+    overview: "Overview",
+    backToApp: "Back to your dashboard",
+    onlyAdmin: "The only admin · set by script",
+    noVoterData: "The admin can't see anyone's voter lists or files.",
   },
   pager: {
     shown: (total, label, from, to) => `${n(from)}–${n(to)} of ${n(total)} ${label}`,

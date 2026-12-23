@@ -7,7 +7,8 @@
 //   4. runs Next.js as app_user (NOBYPASSRLS), with every owner credential removed from its env,
 //   5. sets the Railway Bucket's CORS rule for APP_ORIGIN (when a Railway Bucket is configured),
 //   6. calls /api/cron/purge about once a day (one replica per day claims the run),
-//   7. runs the slip PDF workers (scripts/worker.ts) next to Next.js, with the same env.
+//   7. runs the slip PDF workers (scripts/worker.ts) next to Next.js, with the same env,
+//   8. sets the super admin from SUPER_ADMIN_EMAIL, when set (scripts/admin-seed.ts).
 // Locally and in CI, DATABASE_URL is already app_user: steps 1, 2 and 6 are skipped.
 //
 // Extra args go to `next start`, e.g. `bun run start -p 3000`.
@@ -16,6 +17,7 @@ import { availableParallelism, totalmem } from "node:os";
 import postgres from "postgres";
 import { sslFor } from "../lib/db/ssl";
 import { storageConfig } from "../lib/storage-config";
+import { seedSuperAdmin } from "./admin-seed";
 import {
   appOrigin,
   appUrlFrom,
@@ -41,6 +43,14 @@ if (ownerUrl) {
   set.DATABASE_URL = appUrlFrom(ownerUrl, p.appPassword);
   set.CRON_SECRET = env.CRON_SECRET || p.cronSecret;
   set.IP_HASH_SALT = env.IP_HASH_SALT || p.ipHashSalt;
+  // Never fatal: the app runs without an admin (the account may not have signed in yet).
+  if (env.SUPER_ADMIN_EMAIL) {
+    if (!env.CLERK_SECRET_KEY) log("super admin skipped: CLERK_SECRET_KEY is not set");
+    else
+      await seedSuperAdmin({ ownerUrl, email: env.SUPER_ADMIN_EMAIL, secretKey: env.CLERK_SECRET_KEY }, log).catch((e: Error) =>
+        log(`super admin not set: ${e.message}`),
+      );
+  }
 }
 
 await applyStorageCors(storageConfig(env), set.APP_ORIGIN, log);
