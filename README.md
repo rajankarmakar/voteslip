@@ -4,6 +4,7 @@ Multi-tenant Next.js app: upload voter-list PDFs, find each voter box in the bro
 
 - Spec: [PROJECT_SPEC.md](PROJECT_SPEC.md)
 - Build plan: [docs/PLAN.md](docs/PLAN.md)
+- Super admin, plans and the daily job: [docs/ADMIN.md](docs/ADMIN.md)
 - UI designs: [design/screens/](design/screens/) (open any file in a browser; `design/ui-screens.html` is the full canvas)
 
 ## Develop
@@ -42,5 +43,7 @@ The app only ever touches data through `withUser()` in `lib/db/tenant.ts`.
 - **Cloudflare R2:** private bucket, API token scoped to that bucket (Object Read & Write), set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` and leave `R2_ENDPOINT` empty. CORS: `GET, PUT` from your app origin only, header `content-type` (spec §14.1).
 - **Railway Bucket** (instead of R2): in the web service add `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `ENDPOINT`, `REGION` as references to the Bucket (`${{Bucket.BUCKET}}` …). `bun start` sets the CORS rule itself.
 - **Upstash Redis:** set `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`. Rate limits fail closed if missing.
+
+**Super admin:** set `SUPER_ADMIN_EMAIL` (in `.env.local`, or as a Railway variable) and run `bun run admin:seed`; the launcher also runs it at boot. See [docs/ADMIN.md](docs/ADMIN.md).
 
 Checks: `bun run check` (typecheck + lint + build), `bun test`, `bun run audit`.
