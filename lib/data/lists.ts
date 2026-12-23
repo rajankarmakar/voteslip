@@ -10,6 +10,7 @@ import { clampPage, offsetOf, type Paging } from "@/lib/pagination";
 import type { ListFilters, ListState } from "@/lib/validation/documents";
 import type { ListDetails } from "@/lib/validation/slip";
 import type { SlipDesign } from "@/lib/pdf/slip";
+import type { Orientation } from "@/lib/slips/sheet";
 
 const POSTER_URL_TTL = 300;
 
@@ -19,6 +20,7 @@ const own = (userId: string, documentId: string) =>
 export type ListDetailsView = ListDetails & {
   id: string;
   design: SlipDesign;
+  orientation: Orientation;
   fileName: string | null;
   gender: "male" | "female";
   qrCode: string;
@@ -42,6 +44,7 @@ export async function getListDetails(userId: string, documentId: string): Promis
         slipFooter: voterDocuments.slipFooter,
         perPage: voterDocuments.perPage,
         design: voterDocuments.design,
+        orientation: voterDocuments.orientation,
         posterKey: files.r2Key,
         qrCode: voterDocuments.qrCode,
       })

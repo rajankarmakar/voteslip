@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { cleanText } from "@/lib/text";
+import { ORIENTATIONS } from "@/lib/slips/sheet";
 
 // Text printed on every slip of a list. All of it is typed by the user; none comes from the
 // voter list. Each field is one printed line, so line breaks become spaces.
@@ -58,6 +59,8 @@ export const listDetailsSchema = z
     gender: z.enum(["male", "female"]).optional(),
     /** Absent = unchanged. */
     design: z.enum(SLIP_DESIGNS).optional(),
+    /** The sheet, A4 portrait or landscape (migration 0020). Absent = unchanged. */
+    orientation: z.enum(ORIENTATIONS).optional(),
   })
   .strict();
 

@@ -74,12 +74,12 @@ export async function runOnePart(log: (m: string) => void = () => {}): Promise<S
 
     // Jobs asked for before the poster left the slip still carry a posterKey: ignored. Only the
     // banner design (migration 0018) prints a picture, named by its own pictureKey.
-    const { perPage, text, qrUrl, design, pictureKey } = work.spec;
+    const { perPage, text, qrUrl, design, pictureKey, orientation } = work.spec;
     const picture = design === "banner" && pictureKey ? await readObject(pictureKey) : null;
     const pdf = await composePart(
       await source(work.sourceKey),
       list,
-      { perPage, text, qrUrl, design: design ?? "classic" },
+      { perPage, text, qrUrl, design: design ?? "classic", orientation },
       { part, start: work.start, count: work.count, sheets: sheetsFor(work.count, perPage) },
       picture,
     );

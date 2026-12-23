@@ -6,7 +6,8 @@
 // No voter detail is ever typed, read or rendered here: the box is the government's own drawing.
 //
 // Units: the frame is laid out in the design's own CSS pixels (a slip is 1120 px wide), y up,
-// then scaled into its cell on an A4 landscape sheet. No "server-only": used by workers/scripts.
+// then scaled into its cell on an A4 sheet, landscape or portrait (lib/slips/classic-layout).
+// No "server-only": used by workers/scripts.
 import QRCode from "qrcode";
 import {
   PDFDocument,
@@ -35,8 +36,10 @@ import {
 import { SourcePages, drawBox, fitBox, toPointBox, type FractionBox } from "@/lib/pdf/box-copy";
 import { fitLine, lineMetrics, runOperators, type ShapedRun, type TextStyle } from "@/lib/pdf/text";
 import { layoutPart, slotPosition, type Part, type SlipsPerPage } from "@/lib/slips/order";
+import { A4_LANDSCAPE, A4_PORTRAIT, a4, legacyOrientation, type Orientation } from "@/lib/slips/sheet";
+import { SLIP_SCALE, SLIP_W, classicCellOrigin } from "@/lib/slips/classic-layout";
 import { fmtDigits } from "@/lib/text";
-import { BANNER, BANNERS, bannerLayout, bannerSlotTopLeft, type Box } from "@/lib/slips/banner-layout";
+import { BANNER, BANNERS, bannerLayout, bannerSlotTopLeft, bannerSpec, type Box } from "@/lib/slips/banner-layout";
 import type { SLIP_DESIGNS } from "@/lib/validation/slip";
 
 // ---------------------------------------------------------------------------------- inputs
@@ -53,9 +56,10 @@ export type SlipText = {
 };
 
 /**
- * classic: the approved SlipCard (2 columns, 6 or 4 per page, QR + ballot box).
- * banner: 6 per page (3 × 2, A4 landscape) or 4 (2 × 2, A4 portrait); the list's picture across the top of each slip, then
- * centre, area and ward, then the voter box. No QR code.
+ * classic: the approved SlipCard (6 or 4 per page, QR + ballot box): 2 columns on A4 landscape,
+ * 1 column on portrait.
+ * banner: 6 or 4 per page on A4 either way up (lib/slips/banner-layout); the list's picture
+ * across the top of each slip, then centre, area and ward, then the voter box. No QR code.
  */
 export type SlipDesign = (typeof SLIP_DESIGNS)[number];
 
@@ -66,7 +70,12 @@ export type SlipSpec = {
   qrUrl: string;
   /** Absent: classic (jobs asked for before the banner design existed). */
   design?: SlipDesign;
+  /** Absent: the design's old fixed orientation (lib/slips/sheet legacyOrientation). */
+  orientation?: Orientation;
 };
+
+/** The sheet's orientation for a spec. */
+export const orientationOf = (spec: SlipSpec): Orientation => spec.orientation ?? legacyOrientation(spec.design, spec.perPage);
 
 /** A voter's box in the source list: 1-based page and fractions of the rendered page. */
 export type VoterBox = { pageNo: number; bbox: FractionBox };
@@ -74,7 +83,6 @@ export type VoterBox = { pageNo: number; bbox: FractionBox };
 // ---------------------------------------------------------------------------------- design
 
 const INK = 0.067; // #111111
-const SLIP_W = 1120;
 
 /** SlipCard values for 6 and 4 per page (CSS px). */
 const CARD = {
@@ -87,13 +95,8 @@ const PAD_X = 18;
 const PAD_Y = 16;
 const COL_GAP = 18;
 
-/** Sheet board: A4 landscape, 2 columns, cells 408 px wide with 12 px gaps on an 860 px page. */
-export const A4_LANDSCAPE = { w: 841.89, h: 595.28 } as const;
-const PAGE_PX = A4_LANDSCAPE.w / 860;
-const CELL_W = 408 * PAGE_PX;
-const CELL_GAP = 12 * PAGE_PX;
-/** Points per design px on paper (a 6-per slip ≈ 143 × 64 mm). */
-export const SLIP_SCALE = CELL_W / SLIP_W;
+// The sheet (where each slip sits): lib/slips/classic-layout.
+export { A4_LANDSCAPE, A4_PORTRAIT, SLIP_SCALE };
 
 const LABELS = { center: "কেন্দ্রের নাম: ", area: "ভোটার এলাকা: ", ward: "ওয়ার্ড: ", badge: "ভোটার স্লিপ" } as const;
 
@@ -323,7 +326,6 @@ export function frameOperators(spec: SlipSpec): FrameDraw {
 
 // Layout: lib/slips/banner-layout (shared with the on-screen preview), y down; flipped here.
 export { BANNER, BANNERS };
-export const A4_PORTRAIT = { w: 595.28, h: 841.89 } as const;
 /** Points per layout unit (0.1 mm). */
 export const BANNER_SCALE = 72 / 254;
 
@@ -335,9 +337,10 @@ type BannerDraw = { ops: PDFOperator[]; layout: FrameLayout };
  * two header lines and the footer stand in the banner as text.
  */
 export function bannerFrameOperators(spec: SlipSpec, picture: { w: number; h: number } | null): BannerDraw {
-  const B = BANNERS[spec.perPage];
+  const o = orientationOf(spec);
+  const B = bannerSpec(spec.perPage, o);
   const t = spec.text;
-  const L = bannerLayout(picture, spec.perPage);
+  const L = bannerLayout(picture, spec.perPage, o);
   const up = (r: Box): Rect => ({ x: r.x, y: B.h - r.y - r.h, w: r.w, h: r.h });
   const ops: PDFOperator[] = [];
   ops.push(...rectFill({ x: 0, y: 0, w: B.w, h: B.h }, 1));
@@ -387,17 +390,16 @@ export function bannerFrameOperators(spec: SlipSpec, picture: { w: number; h: nu
 }
 
 /** Lower-left corner (points) of a banner slot; slots run down each column (lib/slips/order). */
-export function bannerCellOrigin(slot: number, perPage: SlipsPerPage = 6): { x: number; y: number; scale: number } {
-  const B = BANNERS[perPage];
+export function bannerCellOrigin(
+  slot: number,
+  perPage: SlipsPerPage = 6,
+  orientation: Orientation = legacyOrientation("banner", perPage),
+): { x: number; y: number; scale: number } {
+  const B = bannerSpec(perPage, orientation);
   slotPosition(perPage, slot, B.rows); // validates the slot
   const k = BANNER_SCALE;
-  const tl = bannerSlotTopLeft(slot, perPage);
-  return { x: tl.x * k, y: bannerPageSize(perPage).h - (tl.y + B.h) * k, scale: k };
-}
-
-/** The banner design's sheet in points: A4 landscape at 6 per page, A4 portrait at 4. */
-export function bannerPageSize(perPage: SlipsPerPage): { w: number; h: number } {
-  return perPage === 4 ? A4_PORTRAIT : A4_LANDSCAPE;
+  const tl = bannerSlotTopLeft(slot, perPage, orientation);
+  return { x: tl.x * k, y: a4(orientation).h - (tl.y + B.h) * k, scale: k };
 }
 
 /** JPEG or PNG, from the first bytes; null when it is neither. */
@@ -409,20 +411,9 @@ export function pictureKind(bytes: Uint8Array): "jpg" | "png" | null {
 
 // ---------------------------------------------------------------------------------- sheets
 
-/** Cell origins (points) on an A4 landscape sheet, slot order as lib/slips/order. */
-export function cellOrigin(perPage: SlipsPerPage, slot: number): { x: number; y: number; scale: number } {
-  const rows = perPage / 2;
-  const slipH = CARD[perPage].h * SLIP_SCALE;
-  const usedW = 2 * CELL_W + CELL_GAP;
-  const usedH = rows * slipH + (rows - 1) * CELL_GAP;
-  const mx = (A4_LANDSCAPE.w - usedW) / 2;
-  const my = (A4_LANDSCAPE.h - usedH) / 2;
-  const { col, row } = slotPosition(perPage, slot);
-  return {
-    x: mx + col * (CELL_W + CELL_GAP),
-    y: A4_LANDSCAPE.h - my - (row + 1) * slipH - row * CELL_GAP,
-    scale: SLIP_SCALE,
-  };
+/** A classic slot's lower-left corner (points), slot order as lib/slips/order. */
+export function cellOrigin(perPage: SlipsPerPage, slot: number, orientation: Orientation = "landscape"): { x: number; y: number; scale: number } {
+  return classicCellOrigin(perPage, slot, orientation);
 }
 
 const frameNames = new WeakMap<PDFPage, PDFName>();
@@ -456,6 +447,7 @@ export async function composePart(
   out.setCreator("voteslip");
 
   const banner = spec.design === "banner";
+  const orientation = orientationOf(spec);
   let frameDraw: { ops: PDFOperator[]; layout: FrameLayout };
   let resources: { XObject?: { VsPic: PDFRef } } = {};
   if (banner) {
@@ -480,14 +472,14 @@ export async function composePart(
   const src = await SourcePages.load(out, source);
   const area = frameDraw.layout.voterArea;
   for (const sheet of layoutPart(part, spec.perPage)) {
-    const size = banner ? bannerPageSize(spec.perPage) : A4_LANDSCAPE;
+    const size = a4(orientation);
     const page = out.addPage([size.w, size.h]);
     for (let slot = 0; slot < sheet.length; slot++) {
       const i = sheet[slot];
       if (i === null) continue; // empty slot after the last voter: left blank
       const v = voters[i];
       if (!v) throw new Error(`no voter at index ${i}`);
-      const at = banner ? bannerCellOrigin(slot, spec.perPage) : cellOrigin(spec.perPage, slot);
+      const at = banner ? bannerCellOrigin(slot, spec.perPage, orientation) : cellOrigin(spec.perPage, slot, orientation);
       placeFrame(page, frame, at);
       const srcPage = src.page(v.pageNo - 1);
       const box = toPointBox(srcPage, v.bbox);
