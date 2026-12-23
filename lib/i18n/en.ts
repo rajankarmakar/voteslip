@@ -52,6 +52,13 @@ export const en = (n: N): Dict => ({
     makeAgain: "Make again",
     listTitle: (place, gender) => `${place} — ${gender === "male" ? "Male" : "Female"}`,
   },
+  blocked: {
+    expired: (limit, resets) =>
+      `Your subscription has ended. Renew it to start again. You get ${n(limit)} free PDFs again on ${resets}.`,
+    freeLimit: (limit, resets) => `This month's ${n(limit)} free PDFs are used up. You get ${n(limit)} more on ${resets}, or upgrade.`,
+    suspended: "Your account is suspended. You can see your lists, but you can't make PDFs.",
+    because: (note) => `Reason: ${note}`,
+  },
   nav: {
     dashboard: "Dashboard",
     media: "Media",

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MAX_PDF_BYTES, sniff } from "@/lib/files";
+import { slipFailMessage } from "@/lib/billing/messages";
 import { useT } from "@/lib/i18n/client";
 import { fmtNumber } from "@/lib/text";
 import { DEFAULT_LIST_PLACE, SLIP_LIMITS, type SlipText } from "@/lib/validation/slip";
@@ -212,7 +213,12 @@ export function NewSlip({
           details: { ...text, centerName, areaName, wardNo: wardValue(wardNo), gender, design },
         }),
       );
-      fail(await requestSlipsAction(documentId));
+      const made = await requestSlipsAction(documentId);
+      if (!made.ok) {
+        // the list is saved; only making its PDF was refused (plan limit, suspended, too many tries)
+        router.refresh();
+        return setMessage({ ok: false, text: slipFailMessage(made, t, digits) });
+      }
       current.add({
         documentId,
         title: t.common.listTitle(areaName.trim() || fileName || t.common.list, gender),

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { SlipDownload, SlipJobView } from "@/lib/data/slips";
+import { slipFailMessage } from "@/lib/billing/messages";
 import { useLang, useT } from "@/lib/i18n/client";
 import type { Dict } from "@/lib/i18n";
 import { fmtDigits } from "@/lib/text";
@@ -141,7 +142,7 @@ function Row({
     setBusy(true);
     const r = await requestSlipsAction(item.documentId).catch(() => null);
     setBusy(false);
-    if (!r?.ok) return setError(r?.error === "rate_limited" ? t.common.rateLimited : t.common.makeFailed);
+    if (!r?.ok) return setError(slipFailMessage(r, t, digits));
     onJob(r.job);
   }
 

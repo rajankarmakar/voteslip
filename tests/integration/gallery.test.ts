@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { syntheticVoterList } from "../helpers/synthetic-list";
 import { uploadFile, uploadedList } from "../helpers/lists";
+import { givePaidPlan } from "../helpers/plan";
 
 const ready = !!(process.env.TEST_DATABASE_URL && process.env.R2_BUCKET && process.env.R2_ENDPOINT);
 
@@ -50,6 +51,7 @@ describe.skipIf(!ready)("gallery: pick, reuse, delete", () => {
     gallery = await import("@/lib/data/files");
     lists = await import("@/lib/data/lists");
     slips = await import("@/lib/data/slips");
+    await givePaidPlan(A); // one PDF a run: past the free limit after a few runs
     r2 = await import("@/lib/r2");
     tenant = await import("@/lib/db/tenant");
     s = await import("@/lib/db/schema");

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Pagination } from "@/components/Pagination";
 import type { HomeRow } from "@/lib/data/lists";
 import type { SlipDownload, SlipJobView } from "@/lib/data/slips";
+import { slipFailMessage } from "@/lib/billing/messages";
 import { useT } from "@/lib/i18n/client";
 import type { ListSort } from "@/lib/validation/documents";
 import { fmtDigits, fmtNumber } from "@/lib/text";
@@ -217,8 +218,7 @@ function PdfCell({
     setBusy(true);
     const r = await requestSlipsAction(row.id).catch(() => null);
     setBusy(false);
-    if (!r) return setError(t.common.serverError);
-    if (!r.ok) return setError(r.error === "rate_limited" ? t.common.rateLimited : t.common.makeFailed);
+    if (!r?.ok) return setError(slipFailMessage(r, t, digits));
     onJob(r.job);
   }
 
