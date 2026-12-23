@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Pill, day } from "@/app/admin/ui";
 import { Timeline } from "@/components/Timeline";
 import { requireUserOrNotFound } from "@/lib/auth";
+import { daysLeft } from "@/lib/billing/plan";
 import { planState } from "@/lib/billing/plan-state";
 import { upcoming } from "@/lib/billing/timeline";
 import { getAppSettings } from "@/lib/data/admin-settings";
@@ -24,6 +25,8 @@ export default async function SubscriptionPage() {
     ? Math.min(100, Math.max(0, Math.round(((me.now.getTime() - run.startsAt.getTime()) / (run.endsAt.getTime() - run.startsAt.getTime())) * 100)))
     : 0;
   const warn = state === "endsSoon";
+  // while suspended the paid days still run: show them, but the badge says suspended
+  const left = run ? (e.kind === "paid" ? e.daysLeft : daysLeft(run.endsAt, me.now)) : null;
   const fact = (label: string, value: React.ReactNode, tone = "") => (
     <div>
       <dt className="sub text-[13px]">{label}</dt>
@@ -44,14 +47,20 @@ export default async function SubscriptionPage() {
         <section className="card flex min-w-0 flex-[1_1_320px] flex-col gap-3.5">
           <div className="flex items-center gap-2.5">
             <h2 className="m-0 text-[19px]">{t.account.yourPlan}</h2>
-            {run ? <Pill kind="ok">{t.account.active(t.admin.planName[run.plan])}</Pill> : <Pill kind="plain">{t.account.free}</Pill>}
+            {e.kind === "suspended" ? (
+              <Pill kind="bad">{t.admin.suspended}</Pill>
+            ) : run ? (
+              <Pill kind="ok">{t.account.active(t.admin.planName[run.plan])}</Pill>
+            ) : (
+              <Pill kind="plain">{t.account.free}</Pill>
+            )}
           </div>
           <dl className="m-0 grid grid-cols-2 gap-3">
             {run ? (
               <>
                 {fact(t.account.start, day(run.startsAt, digits))}
                 {fact(t.account.end, day(run.endsAt, digits))}
-                {e.kind === "paid" && fact(t.account.left, t.account.days(e.daysLeft), warn ? "text-[#8a4107]" : "")}
+                {left !== null && fact(t.account.left, t.account.days(left), warn ? "text-[#8a4107]" : "")}
                 {fact(t.account.pdfsMonth, t.account.unlimited(me.pdfsThisMonth))}
               </>
             ) : (
