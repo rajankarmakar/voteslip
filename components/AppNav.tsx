@@ -95,7 +95,7 @@ function NavLink({ item, pathname }: { item: Item; pathname: string }) {
 }
 
 /** The menu links: a column in the sidebar, a scrolling row on a phone. */
-export function AppNav({ account, isAdmin = false }: { account: ReactNode; isAdmin?: boolean }) {
+export function AppNav({ account, isAdmin = false, plan }: { account: ReactNode; isAdmin?: boolean; plan?: ReactNode }) {
   const pathname = usePathname();
   const t = useT();
   return (
@@ -105,7 +105,8 @@ export function AppNav({ account, isAdmin = false }: { account: ReactNode; isAdm
           <NavLink key={item.href} item={item} pathname={pathname} />
         ))}
       </nav>
-      <div className="flex items-center gap-1 md:mt-auto md:flex-col md:items-stretch md:border-t md:border-[#e6ebe7] md:pt-3.5">
+      {plan && <div className="hidden md:mt-auto md:block">{plan}</div>}
+      <div className={`flex items-center gap-1 md:flex-col md:items-stretch md:border-t md:border-[#e6ebe7] md:pt-3.5 ${plan ? "" : "md:mt-auto"}`}>
         {isAdmin && <NavLink item={ADMIN} pathname={pathname} />}
         <NavLink item={SETTINGS} pathname={pathname} />
         <div className="flex min-h-11 items-center px-3.5">{account}</div>

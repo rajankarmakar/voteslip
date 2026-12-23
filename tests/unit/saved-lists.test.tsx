@@ -163,3 +163,16 @@ test("banner preview at 4 per page: four slips on a portrait sheet", async () =>
   expect(html.match(/ভোটারের বক্স — তালিকা থেকে হুবহু/g)).toHaveLength(4);
   expect(html).toContain("width:2100px;height:2970px"); // A4 portrait
 });
+
+test("new slip form: when blocked, the red box shows, the make button is disabled, and the list can still be saved", async () => {
+  const { DEFAULT_SLIP_TEXT } = await import("@/lib/validation/slip");
+  const html = renderToStaticMarkup(
+    <NewSlip defaults={DEFAULT_SLIP_TEXT} digits="bn" ocrLang="ben" blocked={{ title: "শেষ", text: "অপেক্ষা করুন", upgrade: "আপগ্রেড করুন" }} />,
+  );
+  expect(html).toContain('role="alert"');
+  expect(html).toContain('href="/upgrade"');
+  expect(html).toContain("তালিকা সংরক্ষণ করুন");
+  expect(html).toMatch(/<button[^>]*disabled=""[^>]*>পিডিএফ তৈরি করুন<\/button>/);
+  const suspended = renderToStaticMarkup(<NewSlip defaults={DEFAULT_SLIP_TEXT} digits="bn" ocrLang="ben" blocked={{ title: "স্থগিত", text: "x", upgrade: null }} />);
+  expect(suspended).not.toContain('href="/upgrade"');
+});
