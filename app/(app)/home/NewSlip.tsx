@@ -13,6 +13,8 @@ import { FilePicker } from "./FilePicker";
 import { scanError, scanList, type ScanProgress } from "./scan";
 import { BannerPreview, useFirstSheet } from "./BannerPreview";
 import { SlipPreview } from "./SlipPreview";
+import { BestPicture, OrientationChoice, SheetLayoutLine, SheetThumb } from "./SheetChoice";
+import type { Orientation } from "@/lib/slips/sheet";
 import { WardInput, wardValue } from "./WardInput";
 import { listFromFile, preparePoster, problemText, uploadError, uploadListPdf, uploadPoster, type NewListResult } from "./upload";
 
@@ -75,6 +77,7 @@ export function NewSlip({
   // Only the voter list and slips-per-page are needed; per page starts at 6 every time.
   const [text, setText] = useState<SlipText>({ ...defaults, perPage: 6 });
   const [design, setDesign] = useState<"classic" | "banner">("classic");
+  const [orientation, setOrientation] = useState<Orientation>("landscape");
   const perPage = text.perPage;
   const [poster, setPoster] = useState<Poster | null>(() =>
     preset?.poster ? { k: "gallery", fileId: preset.poster.id, url: preset.poster.url, name: preset.poster.fileName ?? "" } : null,
@@ -209,7 +212,7 @@ export function NewSlip({
       fail(
         await saveListAction({
           documentId,
-          details: { ...text, centerName, areaName, wardNo: wardValue(wardNo), gender, design },
+          details: { ...text, centerName, areaName, wardNo: wardValue(wardNo), gender, design, orientation },
         }),
       );
       fail(await requestSlipsAction(documentId));
@@ -432,7 +435,7 @@ export function NewSlip({
 
         {/* 3. poster, 4. per page */}
         <div className="flex flex-wrap items-start gap-5">
-          <div className="flex flex-col gap-2">
+          <div className="flex max-w-[360px] flex-col gap-2">
             <div className="font-semibold">{t.newSlip.step3}</div>
             <button
               type="button"
@@ -465,6 +468,7 @@ export function NewSlip({
                 {posterError}
               </p>
             )}
+            {design === "banner" && <BestPicture perPage={text.perPage} orientation={orientation} />}
             <input
               ref={posterRef}
               type="file"
@@ -491,10 +495,14 @@ export function NewSlip({
               {([6, 4] as const).map((k) => (
                 <label key={k} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] px-4 py-2" style={choice(text.perPage === k)}>
                   <input type="radio" name="perPage" checked={text.perPage === k} onChange={() => setText({ ...text, perPage: k })} />
-                  {design === "banner" ? t.common.bannerPerPageN(k) : t.common.perPageN(k)}
+                  {t.common.perPageN(k)}
                 </label>
               ))}
             </div>
+            <div className="mt-2">
+              <OrientationChoice value={orientation} onChange={setOrientation} name="orientation" card={choice} />
+            </div>
+            <SheetLayoutLine design={design} perPage={text.perPage} orientation={orientation} />
           </fieldset>
         </div>
 
@@ -531,9 +539,15 @@ export function NewSlip({
         <div className="sub text-[14px] font-semibold">{design === "banner" ? t.common.firstPage : t.common.sample}</div>
         <div className="max-w-full overflow-hidden">
           {design === "banner" ? (
-            <BannerPreview text={previewText} digits={digits} pictureUrl={poster?.url ?? null} boxes={sheet} perPage={text.perPage} />
+            <BannerPreview text={previewText} digits={digits} pictureUrl={poster?.url ?? null} boxes={sheet} perPage={text.perPage} orientation={orientation} />
           ) : (
-            <SlipPreview text={previewText} perPage={text.perPage} digits={digits} />
+            <div className="flex flex-col gap-2.5">
+              <SlipPreview text={previewText} perPage={text.perPage} digits={digits} />
+              <div className="flex items-center gap-3">
+                <SheetThumb design="classic" perPage={text.perPage} orientation={orientation} width={orientation === "portrait" ? 64 : 90} />
+                <SheetLayoutLine design="classic" perPage={text.perPage} orientation={orientation} />
+              </div>
+            </div>
           )}
         </div>
         <p className="sub max-w-[448px] text-[13px]">{t.newSlip.previewNote}</p>

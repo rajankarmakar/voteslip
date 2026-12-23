@@ -1,6 +1,7 @@
 // The banner design's slip layout (lib/slips/banner-layout), shared by the PDF and the preview.
 import { describe, expect, test } from "bun:test";
-import { BANNER, BANNERS, bannerLayout, bannerSlotTopLeft, maxBannerH } from "@/lib/slips/banner-layout";
+import { BANNER, BANNERS, bannerLayout, bannerSlotTopLeft, bannerSpec, bestPicture, maxBannerH } from "@/lib/slips/banner-layout";
+import { ORIENTATIONS } from "@/lib/slips/sheet";
 
 const MAX_BANNER_H = maxBannerH(6);
 
@@ -42,7 +43,8 @@ describe("banner slip layout", () => {
   });
 
   test("4 per page: 2 × 2 on A4 portrait, all inside the sheet; a near-square picture fills the width", () => {
-    const B = BANNERS[4];
+    const B = BANNERS[4].portrait;
+    expect(bannerSpec(4)).toBe(B); // 4 per page was always portrait
     for (let slot = 0; slot < 4; slot++) {
       const tl = bannerSlotTopLeft(slot, 4);
       expect(tl.x).toBeGreaterThan(0);
@@ -55,5 +57,44 @@ describe("banner slip layout", () => {
     const L = bannerLayout({ w: 367, h: 326 }, 4);
     expect(L.picture!.w).toBe(B.w - 2 * B.border);
     expect(L.voter.h).toBeGreaterThanOrEqual(B.minVoterH);
+  });
+
+  test("every sheet, either way up: slots inside the A4 page, apart, voter box readable", () => {
+    for (const k of [6, 4] as const) {
+      for (const o of ORIENTATIONS) {
+        const B = bannerSpec(k, o);
+        expect(B.cols * B.rows).toBe(k);
+        expect(B.sheet.w > B.sheet.h).toBe(o === "landscape");
+        for (let slot = 0; slot < k; slot++) {
+          const tl = bannerSlotTopLeft(slot, k, o);
+          expect(tl.x).toBeGreaterThan(0);
+          expect(tl.y).toBeGreaterThan(0);
+          expect(tl.x + B.w).toBeLessThan(B.sheet.w);
+          expect(tl.y + B.h).toBeLessThan(B.sheet.h);
+        }
+        for (const pic of [null, { w: 1, h: 1 }, { w: 3, h: 1 }, { w: 1, h: 2 }]) {
+          const L = bannerLayout(pic, k, o);
+          expect(L.voter.h).toBeGreaterThanOrEqual(B.minVoterH - 1e-9);
+          expect(L.voter.y + L.voter.h).toBeLessThanOrEqual(B.h);
+        }
+      }
+    }
+  });
+
+  test("the best picture fills the banner exactly: full width at the tallest banner", () => {
+    for (const k of [6, 4] as const) {
+      for (const o of ORIENTATIONS) {
+        const B = bannerSpec(k, o);
+        const { ratio, px } = bestPicture(k, o);
+        expect(Math.max(px.w, px.h)).toBe(1600); // the size a poster is stored at
+        const L = bannerLayout({ w: ratio * 1000, h: 1000 }, k, o);
+        expect(L.picture!.w).toBeCloseTo(B.w - 2 * B.border);
+        expect(L.banner.h).toBeCloseTo(maxBannerH(k, o));
+        expect(px.w / px.h).toBeCloseTo(ratio, 1);
+      }
+    }
+    // the shapes the form shows
+    expect(bestPicture(6, "landscape").px).toEqual({ w: 1600, h: 1000 });
+    expect(bestPicture(4, "landscape").ratio).toBeGreaterThan(bestPicture(4, "portrait").ratio);
   });
 });

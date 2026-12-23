@@ -10,6 +10,8 @@ import { listDetailsAction, saveListAction, setPosterAction } from "../actions";
 import { FilePicker } from "./FilePicker";
 import { BannerPreview, useFirstSheet } from "./BannerPreview";
 import { SlipPreview } from "./SlipPreview";
+import { BestPicture, OrientationChoice, SheetLayoutLine, SheetThumb } from "./SheetChoice";
+import type { Orientation } from "@/lib/slips/sheet";
 import { WardInput, wardValue } from "./WardInput";
 import { preparePoster, problemText, uploadError, uploadPoster } from "./upload";
 
@@ -24,6 +26,7 @@ type Form = {
   slipFooter: string;
   perPage: 4 | 6;
   design: "classic" | "banner";
+  orientation: Orientation;
 };
 
 /** A saved list's own details and poster. Saving makes its slip PDF stale (made again on ask). */
@@ -56,6 +59,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
           slipFooter: d.slipFooter,
           perPage: d.perPage,
           design: d.design,
+          orientation: d.orientation,
         });
       })
       .catch(() => live && setLoaded(null));
@@ -170,10 +174,12 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
             {([6, 4] as const).map((k) => (
               <label key={k} className="flex min-h-11 items-center gap-2">
                 <input type="radio" name={`per-${documentId}`} checked={form.perPage === k} onChange={() => set({ perPage: k })} />
-                {form.design === "banner" ? t.common.bannerPerPageN(k) : t.common.perPageN(k)}
+                {t.common.perPageN(k)}
               </label>
             ))}
           </div>
+          <OrientationChoice value={form.orientation} onChange={(o) => set({ orientation: o })} name={`orientation-${documentId}`} />
+          <SheetLayoutLine design={form.design} perPage={form.perPage} orientation={form.orientation} />
         </fieldset>
         <div className="flex flex-col gap-2">
           <span className="lbl">{t.editor.poster}</span>
@@ -205,6 +211,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
               e.target.value = "";
             }}
           />
+          {form.design === "banner" && <BestPicture perPage={form.perPage} orientation={form.orientation} />}
         </div>
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
           <button type="button" className="btn" onClick={save} disabled={busy}>
@@ -223,9 +230,12 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
       <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-2">
         <div className="sub text-[14px] font-semibold">{form.design === "banner" ? t.common.firstPage : t.common.sample}</div>
         {form.design === "banner" ? (
-          <BannerPreview text={previewText} digits={digits} pictureUrl={posterUrl} boxes={sheet} perPage={form.perPage} maxWidth={420} />
+          <BannerPreview text={previewText} digits={digits} pictureUrl={posterUrl} boxes={sheet} perPage={form.perPage} orientation={form.orientation} maxWidth={420} />
         ) : (
-          <SlipPreview text={previewText} perPage={form.perPage} digits={digits} width={360} />
+          <>
+            <SlipPreview text={previewText} perPage={form.perPage} digits={digits} width={360} />
+            <SheetThumb design="classic" perPage={form.perPage} orientation={form.orientation} width={form.orientation === "portrait" ? 56 : 80} />
+          </>
         )}
         <p className="sub text-[13px]">
           {t.editor.qrAddress}{" "}

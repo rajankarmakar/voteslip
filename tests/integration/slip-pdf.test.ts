@@ -5,7 +5,10 @@ import jsQR from "jsqr";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { PDFDocument, PDFName, PDFRawStream, PDFStream } from "pdf-lib";
 import { createCanvas } from "@napi-rs/canvas";
-import { A4_LANDSCAPE, A4_PORTRAIT, BANNER, BANNER_SCALE, SLIP_SCALE, bannerCellOrigin, cellOrigin, composePart, type SlipSpec } from "@/lib/pdf/slip";
+import { A4_LANDSCAPE, A4_PORTRAIT, BANNER, BANNER_SCALE, bannerCellOrigin, cellOrigin, composePart, type SlipSpec } from "@/lib/pdf/slip";
+import { bannerSpec } from "@/lib/slips/banner-layout";
+import { classicSheet } from "@/lib/slips/classic-layout";
+import { a4, type Orientation } from "@/lib/slips/sheet";
 import { fitLine, shape } from "@/lib/pdf/text";
 import { partsFor, type SlipsPerPage } from "@/lib/slips/order";
 import type { RgbaImage } from "@/lib/ocr/image";
@@ -37,12 +40,13 @@ const countSubtype = (doc: PDFDocument, subtype: string) =>
 const PX = 4; // pixels per point for rendering checks
 
 /** The rendered pixels of one slot's cell. */
-function cell(img: RgbaImage, perPage: SlipsPerPage, slot: number) {
-  const at = cellOrigin(perPage, slot);
-  const h = (perPage === 6 ? 500 : 772) * SLIP_SCALE;
+function cell(img: RgbaImage, perPage: SlipsPerPage, slot: number, orientation: Orientation = "landscape") {
+  const at = cellOrigin(perPage, slot, orientation);
+  const { slip } = classicSheet(perPage, orientation);
+  const h = slip.h;
   const x0 = Math.round(at.x * PX);
-  const y0 = Math.round((A4_LANDSCAPE.h - at.y - h) * PX);
-  const w = Math.round(1120 * SLIP_SCALE * PX);
+  const y0 = Math.round((a4(orientation).h - at.y - h) * PX);
+  const w = Math.round(slip.w * PX);
   const hh = Math.round(h * PX);
   const data = new Uint8ClampedArray(w * hh * 4);
   for (let y = 0; y < hh; y++) {
@@ -110,6 +114,27 @@ describe("slip PDF", () => {
     }
   });
 
+  test("portrait: A4 portrait, one column of slips inside the page; the QR still scans", async () => {
+    for (const k of [6, 4] as const) {
+      const pdf = await composePart(list.pdf, list.voters, { ...spec(k), orientation: "portrait" }, partsFor(40, k)[0]);
+      const doc = await PDFDocument.load(pdf);
+      const { width, height } = doc.getPage(0).getSize();
+      expect([width, height]).toEqual([A4_PORTRAIT.w, A4_PORTRAIT.h]);
+      const { slip } = classicSheet(k, "portrait");
+      for (let s = 0; s < k; s++) {
+        const at = cellOrigin(k, s, "portrait");
+        expect(at.x).toBeGreaterThan(0);
+        expect(at.y).toBeGreaterThan(0);
+        expect(at.x + slip.w).toBeLessThan(A4_PORTRAIT.w);
+        expect(at.y + slip.h).toBeLessThan(A4_PORTRAIT.h);
+        if (s > 0) expect(at.y).toBeLessThan(cellOrigin(k, s - 1, "portrait").y); // down the one column
+      }
+      const img = await renderPdfPage(pdf, 0, PX);
+      const c = cell(img, k, 0, "portrait");
+      expect(jsQR(c.data, c.width, c.height)?.data).toBe(URL_);
+    }
+  });
+
   test("no poster on paper: the frame embeds no image (the poster is on the QR page)", async () => {
     const pdf = await composePart(list.pdf, list.voters, spec(6), partsFor(40, 6)[0]);
     expect(countSubtype(await PDFDocument.load(pdf), "/Image")).toBe(0);
@@ -122,12 +147,13 @@ describe("slip PDF", () => {
 });
 
 /** The rendered pixels of one banner slot's cell. */
-function bannerCell(img: RgbaImage, slot: number) {
-  const at = bannerCellOrigin(slot);
-  const w = Math.round(BANNER.w * BANNER_SCALE * PX);
-  const h = Math.round(BANNER.h * BANNER_SCALE * PX);
+function bannerCell(img: RgbaImage, slot: number, perPage: SlipsPerPage = 6, orientation: Orientation = "landscape") {
+  const at = bannerCellOrigin(slot, perPage, orientation);
+  const B = bannerSpec(perPage, orientation);
+  const w = Math.round(B.w * BANNER_SCALE * PX);
+  const h = Math.round(B.h * BANNER_SCALE * PX);
   const x0 = Math.round(at.x * PX);
-  const y0 = Math.round((A4_LANDSCAPE.h - at.y) * PX) - h;
+  const y0 = Math.round((a4(orientation).h - at.y) * PX) - h;
   const data = new Uint8ClampedArray(w * h * 4);
   for (let y = 0; y < h; y++) {
     const src = ((y0 + y) * img.width + x0) * 4;
@@ -204,6 +230,31 @@ describe("slip PDF: banner design", () => {
     // 40 voters → 10 sheets: sheet 1 holds 1, 11, 21, 31
     const text = await pageText(pdf, 0);
     for (const n of ["001", "011", "021", "031"]) expect(text).toContain(`Voter ${n}`);
+  });
+
+  test("either way up at either size: the chosen A4 sheet, slots inside it, every voter printed", async () => {
+    const cases = [
+      [6, "portrait", A4_PORTRAIT, ["001", "008", "015", "022", "029", "036"]],
+      [4, "landscape", A4_LANDSCAPE, ["001", "011", "021", "031"]],
+    ] as const;
+    for (const [k, o, page, first] of cases) {
+      const pdf = await composePart(list.pdf, list.voters, { ...banner(), perPage: k, orientation: o }, partsFor(40, k)[0], picture());
+      const doc = await PDFDocument.load(pdf);
+      const { width, height } = doc.getPage(0).getSize();
+      expect([width, height]).toEqual([page.w, page.h]);
+      const B = bannerSpec(k, o);
+      for (let s = 0; s < k; s++) {
+        const at = bannerCellOrigin(s, k, o);
+        expect(at.x).toBeGreaterThan(0);
+        expect(at.y).toBeGreaterThan(0);
+        expect(at.x + B.w * BANNER_SCALE).toBeLessThan(page.w);
+        expect(at.y + B.h * BANNER_SCALE).toBeLessThan(page.h);
+      }
+      const text = await pageText(pdf, 0);
+      for (const n of first) expect(text).toContain(`Voter ${n}`);
+      const img = await renderPdfPage(pdf, 0, PX);
+      expect(inkPixels(bannerCell(img, 0, k, o))).toBeGreaterThan(20000); // the grey picture is printed
+    }
   });
 
   test("a non-image picture is refused", async () => {
