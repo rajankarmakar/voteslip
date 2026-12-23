@@ -1,5 +1,6 @@
 "use server";
 
+import type { SettingsValues } from "./settings/SettingsForm";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin";
 import { ipHash } from "@/lib/audit";
@@ -72,7 +73,7 @@ export async function unsuspendAction(raw: unknown): Promise<Result> {
 /** Prices and payment numbers. Returns whether anything changed (each save is logged). */
 export async function saveSettingsAction(
   raw: unknown,
-): Promise<{ ok: true; changed: boolean } | { ok: false; error: "invalid_request" | "rate_limited" }> {
+): Promise<{ ok: true; changed: boolean; values: SettingsValues } | { ok: false; error: "invalid_request" | "rate_limited" }> {
   const adminId = await requireAdmin();
   const p = appSettingsSchema.safeParse(raw);
   if (!p.success) return { ok: false, error: "invalid_request" };
@@ -83,5 +84,14 @@ export async function saveSettingsAction(
     revalidatePath("/admin/settings");
     revalidatePath("/admin/activity");
   }
-  return { ok: true, changed: changed.length > 0 };
+  // what was stored, as the form shows it (e.g. "+880 1700-000000" is kept as 01700000000)
+  const d = p.data;
+  const values: SettingsValues = {
+    price6mBdt: d.price6mBdt?.toString() ?? "",
+    price12mBdt: d.price12mBdt?.toString() ?? "",
+    bkashNumber: d.bkashNumber ?? "",
+    contactPhone: d.contactPhone ?? "",
+    paymentNote: d.paymentNote ?? "",
+  };
+  return { ok: true, changed: changed.length > 0, values };
 }

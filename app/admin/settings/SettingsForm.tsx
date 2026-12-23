@@ -25,6 +25,7 @@ export function SettingsForm({ initial, freeRule }: { initial: SettingsValues; f
     const r = await saveSettingsAction(v).catch(() => null);
     setBusy(false);
     if (r?.ok) {
+      setV(r.values); // show what was stored, cleaned up
       setMsg({ ok: true, text: r.changed ? t.adminSettings.saved : t.adminSettings.unchanged });
       router.refresh();
     } else setMsg({ ok: false, text: t.adminSettings.error[r?.error ?? "failed"] });
