@@ -1,15 +1,14 @@
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { clerkMiddleware } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { buildCsp, clerkFrontendApiHost, generateNonce } from "@/lib/security/csp";
 import { storageConfig, storageOrigin } from "@/lib/storage-config";
 
-// Convenience redirect only. Real authorization is requireUser() in every
-// server entry point (spec §7: the proxy is never the only check).
-// API routes are not redirected: each handler checks auth itself and answers 401 JSON.
-// /p/<code> is the slip's QR page: public on purpose (shows only that list's poster).
-const isPublic = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)", "/api(.*)", "/p/(.*)"]);
-// Development-only OCR harness (no data access; the page itself 404s in production).
-const isDevTool = createRouteMatcher(["/dev(.*)"]);
+// No auth checks here (Clerk deprecated createRouteMatcher: path matching can drift from how
+// Next.js routes). clerkMiddleware() only makes auth() work downstream. Every resource checks
+// for itself (spec §7): the (app) layout redirects signed-out visitors to /sign-in, each page,
+// Server Action and API route calls requireUser*() / requireAdmin*(), and /admin answers 404 to
+// anyone but the super admin. Public on purpose: /sign-in, /sign-up, /p/<code> (the QR page),
+// /dev (404s in production), the Clerk webhook (signature) and cron (secret).
 
 const clerkHost = clerkFrontendApiHost(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 const isDev = process.env.NODE_ENV !== "production";
@@ -19,11 +18,7 @@ const storageHost = storageOrigin(storageConfig());
 const storage = storageHost ? [storageHost] : [];
 
 export default clerkMiddleware(
-  async (auth, req) => {
-    if (!isPublic(req) && !(isDev && isDevTool(req))) {
-      await auth.protect();
-    }
-
+  async (_auth, req) => {
     const nonce = generateNonce();
     const csp = buildCsp({ nonce, isDev, clerkHost, extraConnect: storage, extraImg: storage });
 
