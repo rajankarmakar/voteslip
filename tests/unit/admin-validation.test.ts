@@ -40,3 +40,18 @@ describe("suspendSchema / targetSchema", () => {
     expect(targetSchema.safeParse({ userId: "" }).success).toBe(false);
   });
 });
+
+describe("appSettingsSchema", () => {
+  test("prices in Bangla digits; +88 and dashes dropped from numbers; empty is not set", async () => {
+    const { appSettingsSchema } = await import("@/lib/validation/admin");
+    expect(
+      appSettingsSchema.parse({ price6mBdt: "৳ ১,৫০০", price12mBdt: "", bkashNumber: "+৮৮০১৭১২-৩৪৫৬৭৮", contactPhone: "০১৮ ১১১ ২২২ ৩৩", paymentNote: "  " }),
+    ).toEqual({ price6mBdt: 1500, price12mBdt: null, bkashNumber: "01712345678", contactPhone: "01811122233", paymentNote: null });
+  });
+
+  test("refuses a bKash number that isn't 01[3-9] + 8 digits, and bad prices", async () => {
+    const { appSettingsSchema } = await import("@/lib/validation/admin");
+    for (const bad of [{ bkashNumber: "01212345678" }, { bkashNumber: "0171234567" }, { price6mBdt: "12.5" }, { price12mBdt: "-1" }, { paymentNote: "x".repeat(501) }, { extra: 1 }])
+      expect(appSettingsSchema.safeParse(bad).success).toBe(false);
+  });
+});

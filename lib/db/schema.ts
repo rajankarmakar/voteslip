@@ -242,6 +242,14 @@ export const accountEvents = pgTable("account_events", {
   createdBy: text("created_by"),
 });
 
+/** Each save of app_settings: what changed, { field: [old, new] } (migration 0023). */
+export const appSettingsHistory = pgTable("app_settings_history", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  changedBy: text("changed_by").notNull(),
+  changes: jsonb("changes").$type<Record<string, [string | number | null, string | number | null]>>().notNull(),
+});
+
 /** One row: prices and payment numbers for the Upgrade page (null = not set yet). */
 export const appSettings = pgTable("app_settings", {
   singleton: boolean("singleton").primaryKey().default(true),

@@ -5,11 +5,11 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
 
-// The admin sidebar's links. Prices and the activity log join as their pages land.
+// The admin sidebar's links.
 
 const svg = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
-type Item = { href: string; label: "overview" | "users" | "backToApp"; icon: ReactNode };
+type Item = { href: string; label: "overview" | "users" | "settings" | "activity" | "backToApp"; icon: ReactNode };
 
 const ITEMS: Item[] = [
   {
@@ -31,6 +31,26 @@ const ITEMS: Item[] = [
         <path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5" />
         <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8" />
         <path d="M18 14.8c1.9.7 3.1 2.4 3.5 5.2" />
+      </svg>
+    ),
+  },
+  {
+    href: "/admin/settings",
+    label: "settings",
+    icon: (
+      <svg {...svg}>
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" />
+      </svg>
+    ),
+  },
+  {
+    href: "/admin/activity",
+    label: "activity",
+    icon: (
+      <svg {...svg}>
+        <path d="M6 3h9l4 4v14H6z" />
+        <path d="M9 11h7M9 15h7M9 7h3" />
       </svg>
     ),
   },

@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { requireAdminOrNotFound } from "@/lib/admin";
 import { SOON_DAYS } from "@/lib/billing/admin-users";
+import { adminLog } from "@/lib/data/admin-log";
 import { adminUsers } from "@/lib/data/admin-users";
 import { getUi } from "@/lib/i18n/server";
 import { fmtNumber } from "@/lib/text";
+import { ActionBadge, UserCell, detailText, when, type Who } from "./log";
 import { DaysLeft, day, today } from "./ui";
 
 // The admin's overview (approved design: artifact AxYt5JpWNPhzvoFm31Whgo, board Main): the
@@ -23,7 +25,12 @@ function Stat({ label, value, note, tone }: { label: string; value: string; note
 
 export default async function AdminOverview() {
   const userId = await requireAdminOrNotFound();
-  const [{ digits, t }, { overview: o, now }] = await Promise.all([getUi(userId), adminUsers(userId)]);
+  const [{ digits, t }, { overview: o, now, rows }, recent] = await Promise.all([
+    getUi(userId),
+    adminUsers(userId),
+    adminLog(userId, { type: "all", ownerIds: null, limit: 6, offset: 0 }),
+  ]);
+  const who: Who = new Map(rows.map((u) => [u.id, { name: u.name, email: u.email }]));
   const n = (v: number) => fmtNumber(v, digits);
   const methods = (["bkash", "cash", "bank"] as const).filter((m) => o.byMethod[m] > 0).sort((a, b) => o.byMethod[b] - o.byMethod[a]);
   const [top, ...rest] = methods;
@@ -57,7 +64,8 @@ export default async function AdminOverview() {
         />
       </section>
 
-      <section className="card !p-0 overflow-hidden">
+      <div className="flex flex-wrap items-start gap-5">
+      <section className="card min-w-0 flex-[2_1_520px] !p-0 overflow-hidden">
         <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
           <h2 className="m-0 text-[19px]">{t.admin.endingSoon(SOON_DAYS)}</h2>
           <Link href="/admin/users?status=soon" className="text-[14px] font-semibold">
@@ -97,6 +105,32 @@ export default async function AdminOverview() {
           </div>
         )}
       </section>
+      <section className="card flex min-w-0 flex-[1_1_300px] flex-col">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="m-0 text-[19px]">{t.adminLog.recent}</h2>
+          <Link href="/admin/activity" className="text-[14px] font-semibold">
+            {t.adminLog.fullLog}
+          </Link>
+        </div>
+        {recent.rows.length === 0 ? (
+          <p className="sub mt-3">{t.adminLog.empty}</p>
+        ) : (
+          <ul className="m-0 mt-1.5 list-none p-0">
+            {recent.rows.map((r) => (
+              <li key={`${r.src}-${r.id}`} className="flex flex-col gap-1 border-b border-[#eef2ef] py-3 last:border-b-0">
+                <span className="sub flex flex-wrap items-center gap-2 text-[13px]">
+                  {when(r.at, digits)} · <UserCell id={r.ownerId} who={who} t={t} />
+                </span>
+                <span className="flex flex-wrap items-center gap-2 text-[15px]">
+                  <ActionBadge kind={r.kind} t={t} />
+                  <span>{detailText(r, t, digits)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      </div>
       <p className="sub text-[13px]">{t.admin.noVoterData}</p>
     </>
   );
