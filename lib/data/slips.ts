@@ -3,7 +3,9 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { audit } from "@/lib/audit";
-import { files, slipJobs, slipParts, userSettings, voterDocuments, voters, type JobSpec } from "@/lib/db/schema";
+import { blockedReason, type Blocked } from "@/lib/billing/plan";
+import { entitlementIn } from "@/lib/data/plan";
+import { files, pdfUsage, slipJobs, slipParts, userSettings, voterDocuments, voters, type JobSpec } from "@/lib/db/schema";
 import { withUser, type Tx } from "@/lib/db/tenant";
 import { deleteObjects, presignGet } from "@/lib/r2";
 import { partsFor } from "@/lib/slips/order";
@@ -175,12 +177,28 @@ export async function getSlipJobs(userId: string, documentIds: string[]): Promis
   return withUser(userId, async (tx) => Object.fromEntries(await viewMany(tx, userId, ids, await currentMany(tx, userId, ids))));
 }
 
+/** Why no new PDF may be made now (lib/billing/plan), with what the message needs. */
+export type SlipBlocked = {
+  state: "blocked";
+  reason: Blocked;
+  /** the free plan's monthly PDFs */
+  limit: number;
+  /** when the free count starts again (ISO) */
+  resetsAt: string | null;
+  /** the admin's reason, for a suspended account */
+  note: string | null;
+};
+
 /**
  * Ask for a list's slip PDFs. Reuses the current job when nothing changed (and it did not
- * fail); otherwise replaces it with a new one, deleting the old PDFs.
+ * fail): that is a re-download, always allowed. Otherwise the plan is checked and the use is
+ * recorded in the same transaction as the new job, so the limit cannot be raced or skipped;
+ * retrying a failed job with the same settings does not count again.
  */
-export async function requestSlips(userId: string, documentId: string, ip?: string | null): Promise<SlipJobView> {
+export async function requestSlips(userId: string, documentId: string, ip?: string | null): Promise<SlipJobView | SlipBlocked> {
   const { result, oldKeys } = await withUser(userId, async (tx) => {
+    // one ask per user at a time: two tabs can't both spend the last free PDF
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`slips:${userId}`}))`);
     const now = await current(tx, userId, documentId, true); // lock: one job per ask at a time
     if (!now) return { result: { state: "unavailable" } as SlipJobView, oldKeys: [] };
     const [old] = await tx
@@ -190,6 +208,22 @@ export async function requestSlips(userId: string, documentId: string, ip?: stri
       .limit(1);
     if (old && old.fingerprint === now.fingerprint && old.status !== "failed") {
       return { result: await view(tx, userId, documentId, now), oldKeys: [] };
+    }
+    const retry = old?.fingerprint === now.fingerprint; // same settings, it failed: already counted
+    if (!retry) {
+      const plan = await entitlementIn(tx, userId);
+      const reason = blockedReason(plan);
+      if (reason) {
+        const blocked: SlipBlocked = {
+          state: "blocked",
+          reason,
+          limit: plan.kind === "free" ? plan.limit : 0,
+          resetsAt: plan.kind === "free" ? plan.resetsAt.toISOString() : null,
+          note: plan.kind === "suspended" ? plan.reason : null,
+        };
+        return { result: blocked, oldKeys: [] };
+      }
+      await tx.insert(pdfUsage).values({ ownerId: userId, documentId });
     }
     const oldKeys = old ? await dropJob(tx, userId, old.id) : [];
     const [job] = await tx

@@ -31,7 +31,7 @@ async function req(path: string, init: RequestInit = {}) {
 const PAGES = [
   "/", "/?page=2", "/dashboard", "/documents", `/documents/${id}/details`,
   "/candidates", `/candidates?id=${id}`, "/formats", "/designs", "/export", `/export/${id}`, "/settings",
-  "/press", "/press/print", "/company", "/no-such-page",
+  "/press", "/press/print", "/company", "/no-such-page", "/admin", "/admin/users", "/upgrade", "/settings/subscription",
 ];
 for (const p of PAGES) {
   const { res } = await req(p);

@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MAX_PDF_BYTES, sniff } from "@/lib/files";
+import { slipFailMessage } from "@/lib/billing/messages";
 import { useT } from "@/lib/i18n/client";
 import { fmtNumber } from "@/lib/text";
 import { DEFAULT_LIST_PLACE, SLIP_LIMITS, type SlipText } from "@/lib/validation/slip";
@@ -46,12 +48,15 @@ export function NewSlip({
   digits,
   ocrLang,
   preset,
+  blocked = null,
 }: {
   defaults: SlipText;
   digits: "bn" | "en";
   ocrLang: "ben" | "ben+eng";
   /** Files chosen on the media page ("স্লিপে ব্যবহার"): start the form with them. */
   preset?: { pdf: GalleryItem | null; poster: GalleryItem | null };
+  /** No new PDF can be made now (free limit, expired, suspended): the list can still be saved. */
+  blocked?: { title: string; text: string; upgrade: string | null } | null;
 }) {
   const router = useRouter();
   const t = useT();
@@ -215,7 +220,18 @@ export function NewSlip({
           details: { ...text, centerName, areaName, wardNo: wardValue(wardNo), gender, design, orientation },
         }),
       );
-      fail(await requestSlipsAction(documentId));
+      if (blocked) {
+        // save-only: the list, its text and poster are kept; no PDF is asked for
+        reset();
+        setMessage({ ok: true, text: t.plan.listSaved });
+        return router.refresh();
+      }
+      const made = await requestSlipsAction(documentId);
+      if (!made.ok) {
+        // the list is saved; only making its PDF was refused (plan limit, suspended, too many tries)
+        router.refresh();
+        return setMessage({ ok: false, text: slipFailMessage(made, t, digits) });
+      }
       current.add({
         documentId,
         title: t.common.listTitle(areaName.trim() || fileName || t.common.list, gender),
@@ -507,15 +523,39 @@ export function NewSlip({
         </div>
 
         <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            className="btn self-start px-6 text-lg font-bold"
-            style={{ minHeight: 52 }}
-            onClick={onMake}
-            disabled={busy || queued || !(scan.k === "ok" || working)}
-          >
-            {busy ? t.common.wait : queued ? t.newSlip.afterReading : t.newSlip.makePdf}
-          </button>
+          {blocked && (
+            <div role="alert" className="flex flex-col gap-1.5 rounded-[12px] border border-red-200 bg-red-50 p-3.5 text-red-800">
+              <strong>{blocked.title}</strong>
+              <span className="text-[14px]">{blocked.text}</span>
+              {blocked.upgrade && (
+                <Link href="/upgrade" className="btn mt-1 self-start bg-red-700 px-4 text-[15px]">
+                  {blocked.upgrade}
+                </Link>
+              )}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn self-start px-6 text-lg font-bold disabled:cursor-not-allowed"
+              style={{ minHeight: 52 }}
+              onClick={onMake}
+              disabled={!!blocked || busy || queued || !(scan.k === "ok" || working)}
+            >
+              {busy && !blocked ? t.common.wait : queued && !blocked ? t.newSlip.afterReading : t.newSlip.makePdf}
+            </button>
+            {blocked && (
+              <button
+                type="button"
+                className="btn o self-start px-5"
+                style={{ minHeight: 52 }}
+                onClick={onMake}
+                disabled={busy || queued || !(scan.k === "ok" || working)}
+              >
+                {busy ? t.common.wait : queued ? t.newSlip.afterReading : t.plan.saveList}
+              </button>
+            )}
+          </div>
           {!fileName && <p className="sub text-[13px]">{t.newSlip.onlyList}</p>}
           {working && (
             <p className="sub text-[13px]" aria-live="polite">

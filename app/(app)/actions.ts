@@ -9,7 +9,7 @@ import { deleteFile, listGallery, type DeleteFileResult, type GalleryItem } from
 import { firstSheet, getListDetails, scanState, updateListDetails, type FirstSheet, type ListDetailsView } from "@/lib/data/lists";
 import { finishProcessing, saveOcrPage, startProcessing } from "@/lib/data/ocr";
 import { updateSlipDefaults } from "@/lib/data/settings";
-import { getSlipJobs, requestSlips, slipDownloads, type SlipDownload, type SlipJobView } from "@/lib/data/slips";
+import { getSlipJobs, requestSlips, slipDownloads, type SlipBlocked, type SlipDownload, type SlipJobView } from "@/lib/data/slips";
 import { allow } from "@/lib/ratelimit";
 import { createList, setListPoster } from "@/lib/uploads";
 import { documentIdSchema, documentIdsSchema } from "@/lib/validation/documents";
@@ -169,13 +169,17 @@ export async function deleteListAction(raw: unknown): Promise<{ ok: boolean }> {
 // ---------------------------------------------------------------- slip PDFs
 
 /** Ask for a list's slip PDFs (the same ones again when nothing changed). */
-export async function requestSlipsAction(raw: unknown): Promise<{ ok: true; job: SlipJobView } | Fail> {
+export async function requestSlipsAction(
+  raw: unknown,
+): Promise<{ ok: true; job: SlipJobView } | Fail | ({ ok: false; error: SlipBlocked["reason"] } & Omit<SlipBlocked, "state" | "reason">)> {
   const userId = await requireUser();
   const id = documentIdSchema.safeParse(raw);
   if (!id.success) return { ok: false, error: "invalid_request" };
   const ip = await ipHash();
   if (!(await allow("slips", userId, ip))) return { ok: false, error: "rate_limited" };
-  return { ok: true, job: await requestSlips(userId, id.data, ip) };
+  const r = await requestSlips(userId, id.data, ip);
+  if (r.state === "blocked") return { ok: false, error: r.reason, limit: r.limit, resetsAt: r.resetsAt, note: r.note };
+  return { ok: true, job: r };
 }
 
 /** Progress of the lists on screen, polled while any is being made. */

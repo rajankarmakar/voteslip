@@ -3,13 +3,11 @@ import { beforeAll, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 let search = "ward=2&q=%E0%A6%95&page=3&size=10";
+// mock.module lasts for the whole test run: keep Next's real exports (notFound, redirect, ...)
+// for the server code later files import, and replace only the client hooks.
+const realNavigation = { ...(await import("next/navigation")) };
 mock.module("next/navigation", () => ({
-  notFound: () => {
-    throw new Error("notFound");
-  },
-  redirect: () => {
-    throw new Error("redirect");
-  },
+  ...realNavigation,
   usePathname: () => "/documents",
   useRouter: () => ({ replace: () => {} }),
   useSearchParams: () => new URLSearchParams(search),

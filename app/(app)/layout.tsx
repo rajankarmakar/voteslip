@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { UserButton } from "@clerk/nextjs";
 import { AppNav } from "@/components/AppNav";
+import { isSuperAdmin } from "@/lib/admin";
+import { getEntitlement } from "@/lib/data/plan";
+import { SidebarPlan } from "./plan/PlanCard";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getUi } from "@/lib/i18n/server";
 
@@ -13,7 +16,7 @@ import { getUi } from "@/lib/i18n/server";
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
-  const { lang, digits, t } = await getUi(userId);
+  const [{ lang, digits, t }, isAdmin, plan] = await Promise.all([getUi(userId), isSuperAdmin(userId), getEntitlement(userId)]);
   return (
     <I18nProvider lang={lang} digits={digits}>
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -28,6 +31,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <span className="text-[19px] font-bold">{t.common.brand}</span>
         </Link>
         <AppNav
+          isAdmin={isAdmin}
+          plan={<SidebarPlan e={plan} t={t} />}
           account={
             <span className="flex items-center gap-2.5">
               <UserButton />

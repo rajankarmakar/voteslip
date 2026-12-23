@@ -4,6 +4,7 @@ import { PDFDocument } from "pdf-lib";
 import { syntheticVoterList } from "../helpers/synthetic-list";
 import { parseListFilters } from "@/lib/validation/documents";
 import { uploadFile, uploadedList } from "../helpers/lists";
+import { givePaidPlan } from "../helpers/plan";
 
 const ready = !!(process.env.TEST_DATABASE_URL && process.env.R2_BUCKET && process.env.R2_ENDPOINT);
 
@@ -94,6 +95,7 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     drizzle = await import("drizzle-orm");
     const acc = await import("@/lib/data/account");
     for (const u of [A, B]) await acc.deleteAllUserData(u);
+    await givePaidPlan(A, B); // many PDFs: past the free limit (tests/integration/pdf-limit.test.ts)
     await drain(); // nothing of another run may be left in the shared queue
   });
 

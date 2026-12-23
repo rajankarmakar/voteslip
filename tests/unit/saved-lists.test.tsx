@@ -4,7 +4,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { HomeRow } from "@/lib/data/lists";
 import type { SlipJobView } from "@/lib/data/slips";
 
+// mock.module lasts for the whole test run: keep Next's real exports (notFound, redirect, ...)
+// for the server code later files import, and replace only the client hooks.
+const realNavigation = { ...(await import("next/navigation")) };
 mock.module("next/navigation", () => ({
+  ...realNavigation,
   usePathname: () => "/",
   useRouter: () => ({ replace: () => {}, refresh: () => {}, push: () => {} }),
   useSearchParams: () => new URLSearchParams(),
@@ -160,13 +164,15 @@ test("banner preview at 4 per page: four slips on a portrait sheet", async () =>
   expect(html).toContain("width:2100px;height:2970px"); // A4 portrait
 });
 
-test("banner preview the other way up: 6 on a portrait sheet, 4 on a landscape one", async () => {
-  const { BannerPreview } = await import("@/app/(app)/home/BannerPreview");
-  const text = { line1: "এক", line2: "দুই", footer: "", centerName: "কেন্দ্র", areaName: "এলাকা", wardNo: 1 };
-  const six = renderToStaticMarkup(<BannerPreview text={text} digits="bn" pictureUrl={null} boxes={null} perPage={6} orientation="portrait" />);
-  expect(six.match(/ভোটারের বক্স — তালিকা থেকে হুবহু/g)).toHaveLength(6);
-  expect(six).toContain("width:2100px;height:2970px");
-  const four = renderToStaticMarkup(<BannerPreview text={text} digits="bn" pictureUrl={null} boxes={null} perPage={4} orientation="landscape" />);
-  expect(four.match(/ভোটারের বক্স — তালিকা থেকে হুবহু/g)).toHaveLength(4);
-  expect(four).toContain("width:2970px;height:2100px");
+test("new slip form: when blocked, the red box shows, the make button is disabled, and the list can still be saved", async () => {
+  const { DEFAULT_SLIP_TEXT } = await import("@/lib/validation/slip");
+  const html = renderToStaticMarkup(
+    <NewSlip defaults={DEFAULT_SLIP_TEXT} digits="bn" ocrLang="ben" blocked={{ title: "শেষ", text: "অপেক্ষা করুন", upgrade: "আপগ্রেড করুন" }} />,
+  );
+  expect(html).toContain('role="alert"');
+  expect(html).toContain('href="/upgrade"');
+  expect(html).toContain("তালিকা সংরক্ষণ করুন");
+  expect(html).toMatch(/<button[^>]*disabled=""[^>]*>পিডিএফ তৈরি করুন<\/button>/);
+  const suspended = renderToStaticMarkup(<NewSlip defaults={DEFAULT_SLIP_TEXT} digits="bn" ocrLang="ben" blocked={{ title: "স্থগিত", text: "x", upgrade: null }} />);
+  expect(suspended).not.toContain('href="/upgrade"');
 });

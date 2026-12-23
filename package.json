@@ -15,6 +15,7 @@
     "check": "bun run typecheck && bun run lint && bun run build",
     "db:migrate": "bun scripts/migrate.ts",
     "db:app-user": "bun scripts/set-app-user-password.ts",
+    "admin:seed": "bun scripts/admin-seed.ts",
     "db:setup": "bun scripts/setup.ts",
     "setup": "bun scripts/setup.ts",
     "down": "docker compose stop",

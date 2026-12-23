@@ -5,9 +5,10 @@ import { getUi } from "@/lib/i18n/server";
 import { DeleteAllData } from "./DeleteAllData";
 import { LanguagePicker } from "./LanguagePicker";
 import { ProfileForm } from "./ProfileForm";
+import { SettingsTabs } from "./SettingsTabs";
 
 // "সেটিংস" (approved design: artifact 3Dcy6v6yeqGXJzkKeNAMaJ, board Settings): three cards,
-// no sub-menu. The slip text is typed on the Dashboard; digits, OCR language and retention
+// with the Subscription tab beside it (artifact AxYt5JpWNPhzvoFm31Whgo, board UserAccount). The slip text is typed on the Dashboard; digits, OCR language and retention
 // keep their saved values and defaults but are no longer shown.
 export default async function SettingsPage() {
   const userId = await requireUserOrNotFound();
@@ -22,6 +23,7 @@ export default async function SettingsPage() {
         <h1>{t.settings.title}</h1>
         <p className="sub">{t.settings.sub}</p>
       </div>
+      <SettingsTabs active="profile" t={t} />
       <ProfileForm initial={named} email={email} />
       <LanguagePicker initial={uiLang} />
       <DeleteAllData />
