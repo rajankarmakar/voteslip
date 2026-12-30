@@ -127,7 +127,7 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
   }
 
   // the list's own sizes and weights (changed on the home form; kept as they are here)
-  const styles = resolveStyles(loaded?.textStyle, styleLayout(form.design, form.perPage));
+  const styles = resolveStyles(loaded?.textStyle, styleLayout(form.design, form.perPage, form.orientation));
   const previewText = {
     line1: form.slipLine1,
     line2: form.slipLine2,

@@ -92,7 +92,7 @@ async function currentMany(tx: Tx, userId: string, ids: string[], lock = false):
   for (const doc of docs) {
     const total = totals.get(doc.id) ?? 0;
     if (total === 0) continue;
-    const layout = styleLayout(doc.design, doc.perPage);
+    const layout = styleLayout(doc.design, doc.perPage, doc.orientation ?? legacyOrientation(doc.design, doc.perPage));
     const style = styleChanges(resolveStyles(doc.textStyle, layout), layout);
     const spec: JobSpec = {
       perPage: doc.perPage,

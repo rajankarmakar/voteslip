@@ -4,6 +4,7 @@ import { userSettings } from "@/lib/db/schema";
 import { withUser, type Tx } from "@/lib/db/tenant";
 import { DEFAULT_SETTINGS, type Profile, type ProfileInput, type SettingsInput, type UiLang } from "@/lib/validation/settings";
 import type { SlipText } from "@/lib/validation/slip";
+import type { StyleBook } from "@/lib/slips/text-style";
 
 export async function getSettings(userId: string): Promise<SettingsInput> {
   const [row] = await withUser(userId, (tx) =>
@@ -43,6 +44,11 @@ export async function updateSlipDefaults(userId: string, input: SlipText) {
   });
 }
 
+/** Save the user's text sizes and weights only (the home form saves each change at once). */
+export async function saveTextStyle(userId: string, textStyle: StyleBook) {
+  await withUser(userId, (tx) => patchSettings(tx, userId, { textStyle }));
+}
+
 /** The Settings page's profile and app language (migration 0017). */
 export async function getProfile(userId: string): Promise<Profile> {
   const [row] = await withUser(userId, (tx) =>
@@ -56,7 +62,7 @@ export async function getProfile(userId: string): Promise<Profile> {
 }
 
 /** Save part of the profile row, creating it with the defaults when the user has none yet. */
-async function patchSettings(tx: Tx, userId: string, patch: Partial<ProfileInput> & { uiLang?: UiLang }) {
+async function patchSettings(tx: Tx, userId: string, patch: Partial<ProfileInput> & { uiLang?: UiLang; textStyle?: StyleBook }) {
   const values = { ...patch, updatedAt: new Date() };
   await tx
     .insert(userSettings)

@@ -355,7 +355,7 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     expect((await jobRow(A, id)).spec.style).toBeUndefined();
     await drain();
 
-    const textStyle = { classic6: { line1: { size: 36, weight: 700 as const }, center: { size: 22, weight: 400 as const } } };
+    const textStyle = { "classic6-landscape": { line1: { size: 36, weight: 700 as const }, center: { size: 22, weight: 400 as const } } };
     await settings.updateSlipDefaults(A, slipTextSchema.parse({ slipLine1: "এক", slipLine2: "দুই", slipFooter: "তিন", perPage: 6, textStyle }));
     expect((await settings.getSettings(A)).textStyle).toEqual(textStyle);
     // text saved without sizes keeps the remembered sizes
@@ -367,7 +367,7 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     expect((await lists.getListDetails(A, next))?.textStyle).toEqual(textStyle);
     await slips.requestSlips(A, next);
     const job = await jobRow(A, next);
-    expect(job.spec.style).toEqual(textStyle.classic6);
+    expect(job.spec.style).toEqual(textStyle["classic6-landscape"]);
     expect(await drain()).toEqual(["done"]);
 
     // the first list kept its own copy: its PDF is still current
@@ -379,6 +379,36 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     expect((await slips.getSlipJob(A, next)).state).toBe("stale");
     await lists.updateListDetails(A, next, { ...keep, textStyle });
     expect((await slips.getSlipJob(A, next)).state).toBe("done");
+  });
+
+  test("text sizes: saved per user as they change, reset, and kept apart by orientation", async () => {
+    const settings = await import("@/lib/data/settings");
+    const { styleBookSchema } = await import("@/lib/slips/text-style");
+    const { listDetailsSchema } = await import("@/lib/validation/slip");
+    const portrait = { "classic6-portrait": { line1: { size: 24, weight: 900 as const } } };
+    await settings.saveTextStyle(A, styleBookSchema.parse(portrait));
+    expect((await settings.getSettings(A)).textStyle).toEqual(portrait);
+    // another user's sizes are their own
+    await settings.saveTextStyle(B, styleBookSchema.parse({ "banner4-portrait": { footer: { size: 40, weight: 700 } } }));
+    expect((await settings.getSettings(A)).textStyle).toEqual(portrait);
+
+    // a list made now copies them; printed portrait it uses the portrait sizes
+    const id = await scannedList(A, 6);
+    const d = (await lists.getListDetails(A, id))!;
+    const keep = { centerName: d.centerName, areaName: d.areaName, wardNo: d.wardNo, slipLine1: d.slipLine1, slipLine2: d.slipLine2, slipFooter: d.slipFooter, perPage: d.perPage };
+    await lists.updateListDetails(A, id, listDetailsSchema.parse({ ...keep, orientation: "portrait" }));
+    await slips.requestSlips(A, id);
+    expect((await jobRow(A, id)).spec.style).toEqual(portrait["classic6-portrait"]);
+    await drain();
+    // landscape has nothing changed: the spec carries no style
+    await lists.updateListDetails(A, id, listDetailsSchema.parse({ ...keep, orientation: "landscape" }));
+    await slips.requestSlips(A, id);
+    expect((await jobRow(A, id)).spec.style).toBeUndefined();
+    await drain();
+
+    // reset: nothing stored, the next list starts on today's sizes
+    await settings.saveTextStyle(A, {});
+    expect((await settings.getSettings(A)).textStyle).toEqual({});
   });
 
   async function partKeys(user: string, documentId: string): Promise<string[]> {

@@ -8,7 +8,8 @@ import { deleteDocument } from "@/lib/data/documents";
 import { deleteFile, listGallery, type DeleteFileResult, type GalleryItem } from "@/lib/data/files";
 import { firstSheet, getListDetails, scanState, updateListDetails, type FirstSheet, type ListDetailsView } from "@/lib/data/lists";
 import { finishProcessing, saveOcrPage, startProcessing } from "@/lib/data/ocr";
-import { updateSlipDefaults } from "@/lib/data/settings";
+import { saveTextStyle, updateSlipDefaults } from "@/lib/data/settings";
+import { styleBookSchema } from "@/lib/slips/text-style";
 import { getSlipJobs, requestSlips, slipDownloads, type SlipBlocked, type SlipDownload, type SlipJobView } from "@/lib/data/slips";
 import { allow } from "@/lib/ratelimit";
 import { createList, setListPoster } from "@/lib/uploads";
@@ -140,6 +141,16 @@ export async function saveDefaultsAction(raw: unknown): Promise<{ ok: true } | F
   if (!p.success) return { ok: false, error: "invalid_request" };
   if (!(await allow("settings", userId, await ipHash()))) return { ok: false, error: "rate_limited" };
   await updateSlipDefaults(userId, p.data);
+  return { ok: true };
+}
+
+/** The home form's text sizes and weights, saved for the user as they change (or are reset). */
+export async function saveTextStyleAction(raw: unknown): Promise<{ ok: true } | Fail> {
+  const userId = await requireUser();
+  const p = styleBookSchema.safeParse(raw);
+  if (!p.success) return { ok: false, error: "invalid_request" };
+  if (!(await allow("textStyle", userId, await ipHash()))) return { ok: false, error: "rate_limited" };
+  await saveTextStyle(userId, p.data);
   return { ok: true };
 }
 

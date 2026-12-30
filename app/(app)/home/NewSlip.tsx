@@ -9,7 +9,7 @@ import { useT } from "@/lib/i18n/client";
 import { fmtNumber } from "@/lib/text";
 import { DEFAULT_LIST_PLACE, SLIP_LIMITS, type SlipText } from "@/lib/validation/slip";
 import type { GalleryItem } from "@/lib/data/files";
-import { requestSlipsAction, saveDefaultsAction, saveListAction, setPosterAction } from "../actions";
+import { requestSlipsAction, saveDefaultsAction, saveListAction, saveTextStyleAction, setPosterAction } from "../actions";
 import { current } from "./current";
 import { FilePicker } from "./FilePicker";
 import { scanError, scanList, type ScanProgress } from "./scan";
@@ -20,7 +20,7 @@ import type { Orientation } from "@/lib/slips/sheet";
 import { WardInput, wardValue } from "./WardInput";
 import { TextStyleControls } from "./TextStyleControls";
 import { slipFont } from "./slip-font";
-import { SIZE_LIMITS, resolveStyles, styleLayout, withStyles, type FieldStyle, type StyleField } from "@/lib/slips/text-style";
+import { resetStyles, resolveStyles, sizeLimits, styleLayout, withStyles, type FieldStyle, type StyleBook, type StyleField } from "@/lib/slips/text-style";
 import { listFromFile, preparePoster, problemText, uploadError, uploadListPdf, uploadPoster, type NewListResult } from "./upload";
 
 type Scan =
@@ -89,10 +89,37 @@ export function NewSlip({
   const [design, setDesign] = useState<"classic" | "banner">("classic");
   const [orientation, setOrientation] = useState<Orientation>("landscape");
   const perPage = text.perPage;
-  // sizes and weights: per design and slips per page, remembered with the slip text
-  const layout = styleLayout(design, perPage);
+  // sizes and weights: per design, slips per page and orientation; saved for the user as they change
+  const layout = styleLayout(design, perPage, orientation);
   const styles = resolveStyles(text.textStyle, layout);
-  const setStyle = (k: StyleField, s: FieldStyle) => setText((cur) => ({ ...cur, textStyle: withStyles(cur.textStyle, layout, { ...styles, [k]: s }) }));
+  const customised = Boolean(text.textStyle?.[layout]);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<StyleBook | null>(null);
+  const flushStyles = () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    const book = pending.current;
+    pending.current = null;
+    if (book) void saveTextStyleAction(book).catch(() => {}); // the next change or "make" saves it again
+  };
+  const setBook = (book: StyleBook) => {
+    setText((cur) => ({ ...cur, textStyle: book }));
+    pending.current = book;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(flushStyles, 600);
+  };
+  const setStyle = (k: StyleField, s: FieldStyle) => setBook(withStyles(text.textStyle, layout, { ...styles, [k]: s }));
+  const resetStyle = () => setBook(resetStyles(text.textStyle, layout));
+  // leaving the page saves a change still waiting for its pause
+  useEffect(() => {
+    const flush = () => flushStyles();
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refs only
+  }, []);
   const [poster, setPoster] = useState<Poster | null>(() =>
     preset?.poster ? { k: "gallery", fileId: preset.poster.id, url: preset.poster.url, name: preset.poster.fileName ?? "" } : null,
   );
@@ -310,7 +337,7 @@ export function NewSlip({
   /** One slip line: its label with size and weight controls, then its input in the slip's face. */
   const field = (k: StyleField, label: string, control: (id: string, style: CSSProperties) => ReactNode) => {
     const id = `slip-${k}`;
-    const { min, max } = SIZE_LIMITS[layout][k];
+    const { min, max } = sizeLimits(layout)[k];
     return (
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -447,7 +474,16 @@ export function NewSlip({
             belong to this list. Each line's size and weight sit on its label row. */}
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-0.5">
-            <div className="font-semibold">{t.newSlip.step2}</div>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <div className="font-semibold">{t.newSlip.step2}</div>
+              <button type="button" className="btn o !min-h-9 gap-1.5 !px-3 !py-1.5 text-[14px] disabled:!cursor-not-allowed disabled:!opacity-40" onClick={resetStyle} disabled={!customised}>
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 12a9 9 0 1 0 3-6.7" />
+                  <path d="M3 4v5h5" />
+                </svg>
+                {t.newSlip.resetStyles}
+              </button>
+            </div>
             <p className="sub text-[13px]">{t.newSlip.styleNote}</p>
           </div>
           {field("line1", t.newSlip.line1, (id, style) => (

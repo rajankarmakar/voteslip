@@ -22,7 +22,7 @@ mock.module("@/app/(app)/actions", () =>
     [
       "startScanAction", "saveScanPageAction", "finishScanAction", "listDetailsAction", "firstSheetAction", "saveListAction",
       "saveDefaultsAction", "setPosterAction", "createListAction", "galleryAction", "deleteFileAction", "deleteListAction", "requestSlipsAction", "slipJobsAction",
-      "slipDownloadsAction",
+      "slipDownloadsAction", "saveTextStyleAction",
     ].map((k) => [k, never]),
   ),
 );
@@ -139,10 +139,22 @@ test("new slip form: each line has a size and a weight beside its label, startin
 
 test("new slip form: remembered sizes come back on the next visit", async () => {
   const { DEFAULT_SLIP_TEXT } = await import("@/lib/validation/slip");
-  const textStyle = { classic6: { line1: { size: 36, weight: 700 as const } } };
+  const textStyle = { "classic6-landscape": { line1: { size: 36, weight: 700 as const } } };
   const html = renderToStaticMarkup(<NewSlip defaults={{ ...DEFAULT_SLIP_TEXT, textStyle }} digits="bn" ocrLang="ben" />);
   expect(html).toMatch(/aria-label="শিরোনাম \(প্রথম লাইন\): লেখার আকার"[^>]*value="৩৬"/);
   expect(html).toMatch(/<input id="slip-line1"[^>]*style="[^"]*font-size:36px/);
+  // changed sizes can go back to the defaults
+  expect(html).toMatch(/<button type="button"[^>]*>(?:(?!<\/button>).)*মূল আকারে ফেরান<\/button>/);
+  expect(html).not.toMatch(/disabled=""[^>]*>(?:(?!<\/button>).)*মূল আকারে ফেরান/);
+});
+
+test("new slip form: nothing changed, nothing to reset; portrait sizes are not landscape's", async () => {
+  const { DEFAULT_SLIP_TEXT } = await import("@/lib/validation/slip");
+  const textStyle = { "classic6-portrait": { line1: { size: 24, weight: 900 as const } } };
+  const html = renderToStaticMarkup(<NewSlip defaults={{ ...DEFAULT_SLIP_TEXT, textStyle }} digits="bn" ocrLang="ben" />);
+  // the form starts landscape: today's 30, and reset is off
+  expect(html).toMatch(/aria-label="শিরোনাম \(প্রথম লাইন\): লেখার আকার"[^>]*value="৩০"/);
+  expect(html).toMatch(/disabled=""[^>]*>(?:(?!<\/button>).)*মূল আকারে ফেরান/);
 });
 
 test("new slip form: 6 per page starts selected (even if 4 was saved); only the list is needed to make", async () => {

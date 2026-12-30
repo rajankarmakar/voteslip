@@ -79,7 +79,7 @@ export type SlipSpec = {
 
 /** Each typed line's size and weight for a spec. */
 const stylesOf = (spec: SlipSpec): TextStyles => {
-  const layout = styleLayout(spec.design, spec.perPage);
+  const layout = styleLayout(spec.design, spec.perPage, orientationOf(spec));
   return resolveStyles(spec.style ? { [layout]: spec.style } : null, layout);
 };
 
