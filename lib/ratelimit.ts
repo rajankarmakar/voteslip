@@ -18,6 +18,8 @@ export const LIMITS = {
   // lists). A big list is 150+ pages, so this has room for a busy hour of full-size lists.
   ocrSave: { tokens: 4000, windowSec: 3600 },
   settings: { tokens: 60, windowSec: 3600 },
+  // The home form saves text sizes as they change (once per pause), so it has more room.
+  textStyle: { tokens: 600, windowSec: 3600 },
   // Asking for a list's slip PDFs (each new job is real work for the workers).
   slips: { tokens: 60, windowSec: 3600 },
   bulkDelete: { tokens: 60, windowSec: 3600 },

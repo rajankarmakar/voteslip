@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { fmtDigits, toAsciiDigits } from "@/lib/text";
 
 /**
@@ -7,19 +8,25 @@ import { fmtDigits, toAsciiDigits } from "@/lib/text";
  * as ASCII digits ("" = none) and shown in the user's digit style. "0" or "00" means none.
  */
 export function WardInput({
+  id,
   value,
   onChange,
   digits,
   className,
+  style,
 }: {
+  id?: string;
   value: string;
   onChange: (v: string) => void;
   digits: "bn" | "en";
   className: string;
+  style?: CSSProperties;
 }) {
   return (
     <input
+      id={id}
       className={className}
+      style={style}
       type="text"
       inputMode="numeric"
       autoComplete="off"

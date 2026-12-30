@@ -43,6 +43,7 @@ export async function getListDetails(userId: string, documentId: string): Promis
         slipLine2: voterDocuments.slipLine2,
         slipFooter: voterDocuments.slipFooter,
         perPage: voterDocuments.perPage,
+        textStyle: voterDocuments.textStyle,
         design: voterDocuments.design,
         orientation: voterDocuments.orientation,
         posterKey: files.r2Key,

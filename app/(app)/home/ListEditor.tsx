@@ -14,6 +14,7 @@ import { BestPicture, OrientationChoice, SheetLayoutLine, SheetThumb } from "./S
 import type { Orientation } from "@/lib/slips/sheet";
 import { WardInput, wardValue } from "./WardInput";
 import { preparePoster, problemText, uploadError, uploadPoster } from "./upload";
+import { resolveStyles, styleLayout } from "@/lib/slips/text-style";
 
 
 type Form = {
@@ -125,6 +126,8 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
     router.refresh();
   }
 
+  // the list's own sizes and weights (changed on the home form; kept as they are here)
+  const styles = resolveStyles(loaded?.textStyle, styleLayout(form.design, form.perPage, form.orientation));
   const previewText = {
     line1: form.slipLine1,
     line2: form.slipLine2,
@@ -230,10 +233,10 @@ export function ListEditor({ documentId, digits, onClose }: { documentId: string
       <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-2">
         <div className="sub text-[14px] font-semibold">{form.design === "banner" ? t.common.firstPage : t.common.sample}</div>
         {form.design === "banner" ? (
-          <BannerPreview text={previewText} digits={digits} pictureUrl={posterUrl} boxes={sheet} perPage={form.perPage} orientation={form.orientation} maxWidth={420} />
+          <BannerPreview text={previewText} digits={digits} pictureUrl={posterUrl} boxes={sheet} perPage={form.perPage} orientation={form.orientation} maxWidth={420} styles={styles} />
         ) : (
           <>
-            <SlipPreview text={previewText} perPage={form.perPage} digits={digits} width={360} />
+            <SlipPreview text={previewText} perPage={form.perPage} digits={digits} width={360} styles={styles} />
             <SheetThumb design="classic" perPage={form.perPage} orientation={form.orientation} width={form.orientation === "portrait" ? 56 : 80} />
           </>
         )}

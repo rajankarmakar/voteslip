@@ -22,7 +22,7 @@ mock.module("@/app/(app)/actions", () =>
     [
       "startScanAction", "saveScanPageAction", "finishScanAction", "listDetailsAction", "firstSheetAction", "saveListAction",
       "saveDefaultsAction", "setPosterAction", "createListAction", "galleryAction", "deleteFileAction", "deleteListAction", "requestSlipsAction", "slipJobsAction",
-      "slipDownloadsAction",
+      "slipDownloadsAction", "saveTextStyleAction",
     ].map((k) => [k, never]),
   ),
 );
@@ -123,7 +123,38 @@ test("new slip form: centre, area and ward come after the second line and before
   expect(html).toContain(`value="${DEFAULT_SLIP_TEXT.slipFooter}"`);
   expect(html).toContain('value="বরকইট সরকারি প্রাথমিক বিদ্যালয়"');
   expect(html).toContain('value="শীতলপুর"');
-  expect(html).toMatch(/ওয়ার্ড<input[^>]*inputMode="numeric"[^>]*value="৯"/); // typed, shown in Bangla digits
+  expect(html).toMatch(/<label for="slip-ward"[^>]*>ওয়ার্ড<\/label>/);
+  expect(html).toMatch(/<input id="slip-ward"[^>]*inputMode="numeric"[^>]*value="৯"/); // typed, shown in Bangla digits
+});
+
+test("new slip form: each line has a size and a weight beside its label, starting from today's print", async () => {
+  const { DEFAULT_SLIP_TEXT } = await import("@/lib/validation/slip");
+  const html = renderToStaticMarkup(<NewSlip defaults={DEFAULT_SLIP_TEXT} digits="bn" ocrLang="ben" />);
+  expect(html.match(/aria-label="[^"]*: লেখার আকার"/g)?.length).toBeGreaterThanOrEqual(6);
+  expect(html.match(/<select aria-label="[^"]*: লেখা কতটা মোটা"/g)).toHaveLength(6);
+  expect(html).toMatch(/aria-label="শিরোনাম \(প্রথম লাইন\): লেখার আকার"[^>]*value="৩০"/);
+  // the inputs show the slip's own face
+  expect(html).toMatch(/<input id="slip-line1"[^>]*style="[^"]*font-family:var\(--font-slip\)/);
+});
+
+test("new slip form: remembered sizes come back on the next visit", async () => {
+  const { DEFAULT_SLIP_TEXT } = await import("@/lib/validation/slip");
+  const textStyle = { "classic6-landscape": { line1: { size: 36, weight: 700 as const } } };
+  const html = renderToStaticMarkup(<NewSlip defaults={{ ...DEFAULT_SLIP_TEXT, textStyle }} digits="bn" ocrLang="ben" />);
+  expect(html).toMatch(/aria-label="শিরোনাম \(প্রথম লাইন\): লেখার আকার"[^>]*value="৩৬"/);
+  expect(html).toMatch(/<input id="slip-line1"[^>]*style="[^"]*font-size:36px/);
+  // changed sizes can go back to the defaults
+  expect(html).toMatch(/<button type="button"[^>]*>(?:(?!<\/button>).)*মূল আকারে ফেরান<\/button>/);
+  expect(html).not.toMatch(/disabled=""[^>]*>(?:(?!<\/button>).)*মূল আকারে ফেরান/);
+});
+
+test("new slip form: nothing changed, nothing to reset; portrait sizes are not landscape's", async () => {
+  const { DEFAULT_SLIP_TEXT } = await import("@/lib/validation/slip");
+  const textStyle = { "classic6-portrait": { line1: { size: 24, weight: 900 as const } } };
+  const html = renderToStaticMarkup(<NewSlip defaults={{ ...DEFAULT_SLIP_TEXT, textStyle }} digits="bn" ocrLang="ben" />);
+  // the form starts landscape: today's 30, and reset is off
+  expect(html).toMatch(/aria-label="শিরোনাম \(প্রথম লাইন\): লেখার আকার"[^>]*value="৩০"/);
+  expect(html).toMatch(/disabled=""[^>]*>(?:(?!<\/button>).)*মূল আকারে ফেরান/);
 });
 
 test("new slip form: 6 per page starts selected (even if 4 was saved); only the list is needed to make", async () => {

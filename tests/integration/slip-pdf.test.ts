@@ -5,7 +5,7 @@ import jsQR from "jsqr";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { PDFDocument, PDFName, PDFRawStream, PDFStream } from "pdf-lib";
 import { createCanvas } from "@napi-rs/canvas";
-import { A4_LANDSCAPE, A4_PORTRAIT, BANNER, BANNER_SCALE, bannerCellOrigin, cellOrigin, composePart, type SlipSpec } from "@/lib/pdf/slip";
+import { A4_LANDSCAPE, A4_PORTRAIT, BANNER, BANNER_SCALE, bannerCellOrigin, bannerFrameOperators, cellOrigin, composePart, frameOperators, type SlipSpec } from "@/lib/pdf/slip";
 import { bannerSpec } from "@/lib/slips/banner-layout";
 import { classicSheet } from "@/lib/slips/classic-layout";
 import { a4, type Orientation } from "@/lib/slips/sheet";
@@ -262,6 +262,30 @@ describe("slip PDF: banner design", () => {
   });
 });
 
+describe("text sizes and weights", () => {
+  test("a bigger headline prints bigger and takes room from the voter box", () => {
+    const base = frameOperators(spec(6));
+    const big = frameOperators({ ...spec(6), style: { line1: { size: 40, weight: 900 } } });
+    expect(big.layout.voterArea.h).toBeCloseTo(base.layout.voterArea.h - (40 - 30) * 1.2);
+    // the defaults, given or not, draw the same slip
+    const same = frameOperators({ ...spec(6), style: {} });
+    expect(same.ops.map(String)).toEqual(base.ops.map(String));
+  });
+
+  test("a weight changes how the line is drawn: regular is a plain fill", () => {
+    const plain = frameOperators({ ...spec(6), style: { line1: { size: 30, weight: 400 } } }).ops.map(String);
+    const bold = frameOperators(spec(6)).ops.map(String);
+    expect(bold.filter((o) => o === "B").length).toBeGreaterThan(plain.filter((o) => o === "B").length);
+  });
+
+  test("banner: centre, area and ward follow their own sizes", () => {
+    const sp = { ...spec(6), design: "banner" as const };
+    const base = bannerFrameOperators(sp, null).ops.map(String).join("\n");
+    const small = bannerFrameOperators({ ...sp, style: { center: { size: 26, weight: 500 } } }, null).ops.map(String).join("\n");
+    expect(small).not.toBe(base);
+  });
+});
+
 describe("Bangla text", () => {
   test("HarfBuzz forms conjuncts: ক্ষ is one glyph, not three", () => {
     expect(shape("ক্ষ", "sans", 400).glyphs.length).toBe(1);
@@ -275,6 +299,21 @@ describe("Bangla text", () => {
     expect(r.size).toBeLessThan(20);
     const short = fitLine("ওয়ার্ড: ০৯", style, 300);
     expect(short.size).toBe(20);
+  });
+
+  test("a bigger size never cuts what the default prints: it shrinks to fit first", () => {
+    const headline = "আসন্ন ত্রয়োদশ জাতীয় সংসদ নির্বাচন-২০২৬";
+    const run = shape(headline, "kalpurush", 900);
+    const widthAt = (size: number) => (run.advance * size) / run.upem;
+    // room for the line at 47: the default (62) may shrink to 44.6 and fits it whole,
+    // while 70 alone may only shrink to 50.4
+    const room = widthAt(47);
+    expect(fitLine(headline, { family: "kalpurush", weight: 900, size: 62 }, room).run.glyphs.length).toBe(run.glyphs.length);
+    const noFloor = fitLine(headline, { family: "kalpurush", weight: 900, size: 70 }, room);
+    expect(noFloor.run.glyphs.length).toBeLessThan(run.glyphs.length); // cut with …
+    const big = fitLine(headline, { family: "kalpurush", weight: 900, size: 70, base: 62 }, room);
+    expect(big.run.glyphs.length).toBe(run.glyphs.length); // whole, shrunk to the width
+    expect(big.size).toBeCloseTo(47, 1);
   });
 
   test("slips print in Kalpurush: conjuncts shape, nothing is missing", () => {

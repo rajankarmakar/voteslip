@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { cleanText } from "@/lib/text";
 import { ORIENTATIONS } from "@/lib/slips/sheet";
+import { styleBookSchema } from "@/lib/slips/text-style";
 
 // Text printed on every slip of a list. All of it is typed by the user; none comes from the
 // voter list. Each field is one printed line, so line breaks become spaces.
@@ -22,6 +23,8 @@ export const slipTextShape = {
   slipLine2: oneLine(SLIP_LIMITS.line2),
   slipFooter: oneLine(SLIP_LIMITS.footer),
   perPage,
+  /** Sizes and weights (migration 0025). Absent = unchanged. */
+  textStyle: styleBookSchema.optional(),
 };
 
 export const slipTextSchema = z.object(slipTextShape).strict();
