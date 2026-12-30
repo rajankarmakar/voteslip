@@ -5,7 +5,11 @@
 // so the print looks exactly like the font, needs no embedded font and cannot be re-flowed.
 // Only text the user typed goes through here, never voter data (that is copied as boxes).
 //
-// No "server-only": also used by scripts and tests. Fonts: assets/fonts (SIL OFL, see OFL.txt).
+// Slips print in Kalpurush (close to the SutonnyMJ look). It has one weight, so bold is drawn:
+// each glyph is filled AND stroked in the same colour, the stroke width growing with the weight.
+// The Noto families stay for scripts and tests.
+//
+// No "server-only": also used by scripts and tests. Fonts: assets/fonts (all SIL OFL, see OFL.txt).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as hb from "harfbuzzjs";
@@ -14,17 +18,27 @@ import {
   appendQuadraticCurve,
   closePath,
   fill,
+  fillAndStroke,
+  LineJoinStyle,
   lineTo,
   moveTo,
+  popGraphicsState,
+  pushGraphicsState,
+  setLineJoin,
+  setLineWidth,
   type PDFOperator,
 } from "pdf-lib";
 
-export type FontFamily = "sans" | "serif";
+export type FontFamily = "kalpurush" | "sans" | "serif";
 
 const FILES: Record<FontFamily, string> = {
+  kalpurush: "kalpurush.ttf",
   sans: "NotoSansBengali.ttf",
   serif: "NotoSerifBengali.ttf",
 };
+
+/** Drawn-bold stroke width, as a fraction of the em, at weight 900 (scaled linearly from 400). */
+export const BOLD_STROKE_EM = 0.045;
 
 const fontDir = () => process.env.SLIP_FONT_DIR ?? join(process.cwd(), "assets", "fonts");
 
@@ -33,8 +47,10 @@ type Cmd = { type: string; values: number[] };
 /** One shaped run, in font units (upem) at size 1 em = upem. */
 export type ShapedRun = {
   upem: number;
-  /** Advance width in font units. */
+  /** Advance width in font units (drawn-bold stroke included). */
   advance: number;
+  /** Drawn-bold stroke width in font units; 0 when the font has the weight itself. */
+  stroke: number;
   glyphs: { cmds: Cmd[]; x: number; y: number }[];
 };
 
@@ -43,6 +59,8 @@ class FontInstance {
   constructor(
     readonly font: hb.Font,
     readonly upem: number,
+    /** Drawn-bold stroke width in font units (static fonts only). */
+    readonly stroke: number,
   ) {}
 
   path(gid: number): Cmd[] {
@@ -66,8 +84,10 @@ function instance(family: FontFamily, weight: number): FontInstance {
     faces.set(family, face);
   }
   const font = new hb.Font(face);
-  font.setVariations([new hb.Variation("wght", weight)]);
-  inst = new FontInstance(font, face.upem);
+  const variable = "wght" in face.getAxisInfos();
+  if (variable) font.setVariations([new hb.Variation("wght", weight)]);
+  const stroke = variable ? 0 : (face.upem * BOLD_STROKE_EM * Math.max(0, weight - 400)) / 500;
+  inst = new FontInstance(font, face.upem, stroke);
   instances.set(key, inst);
   return inst;
 }
@@ -82,13 +102,15 @@ export function shape(text: string, family: FontFamily, weight: number): ShapedR
     hb.shape(inst.font, buf);
     const infos = buf.getGlyphInfos();
     const pos = buf.getGlyphPositions();
+    // A stroke spills half its width past the outline: start that far in, and count both ends.
+    const half = inst.stroke / 2;
     let pen = 0;
     const glyphs: ShapedRun["glyphs"] = [];
     for (let i = 0; i < infos.length; i++) {
-      glyphs.push({ cmds: inst.path(infos[i].codepoint), x: pen + pos[i].xOffset, y: pos[i].yOffset });
+      glyphs.push({ cmds: inst.path(infos[i].codepoint), x: half + pen + pos[i].xOffset, y: pos[i].yOffset });
       pen += pos[i].xAdvance;
     }
-    return { upem: inst.upem, advance: pen, glyphs };
+    return { upem: inst.upem, advance: pen + inst.stroke, stroke: inst.stroke, glyphs };
   }
 }
 
@@ -100,11 +122,13 @@ export function measure(text: string, family: FontFamily, weight: number, size: 
 
 /**
  * Path operators that fill the run with its baseline-left at (x, y), `size` units per em,
- * y pointing up (PDF user space). The caller sets the fill colour.
+ * y pointing up (PDF user space). The caller sets the fill colour, and for drawn bold
+ * (`run.stroke` > 0) the same colour as the stroking colour.
  */
 export function runOperators(run: ShapedRun, x: number, y: number, size: number): PDFOperator[] {
   const k = size / run.upem;
-  const ops: PDFOperator[] = [];
+  const bold = run.stroke > 0;
+  const ops: PDFOperator[] = bold ? [pushGraphicsState(), setLineWidth(run.stroke * k), setLineJoin(LineJoinStyle.Round)] : [];
   for (const g of run.glyphs) {
     const ox = x + g.x * k;
     const oy = y + g.y * k;
@@ -134,8 +158,9 @@ export function runOperators(run: ShapedRun, x: number, y: number, size: number)
           throw new Error(`unknown glyph path command ${c.type}`);
       }
     }
-    if (any) ops.push(fill());
+    if (any) ops.push(bold ? fillAndStroke() : fill());
   }
+  if (bold) ops.push(popGraphicsState());
   return ops;
 }
 

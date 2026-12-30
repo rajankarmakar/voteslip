@@ -1,0 +1,14 @@
+kalpurush.ttf (Kalpurush, version 0.258)
+
+Developer: Tanbin Islam Siyam
+Developed under 'Avro Font Development Project'.
+http://www.omicronlab.com
+
+This Font Software is licensed under the SIL Open Font License, Version 1.0.
+No modification of the license is permitted, only verbatim copy is allowed.
+The license is available with a FAQ at: http://scripts.sil.org/OFL
+
+Latin typefaces are from Gentium (http://scripts.sil.org/cms/scripts/page.php?item_id=Gentium).
+Gentium is a trademark of SIL International.
+
+(Notice copied from the font's own name table. OFL.txt in this folder belongs to the Noto fonts.)

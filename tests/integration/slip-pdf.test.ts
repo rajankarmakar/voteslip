@@ -9,7 +9,7 @@ import { A4_LANDSCAPE, A4_PORTRAIT, BANNER, BANNER_SCALE, bannerCellOrigin, cell
 import { bannerSpec } from "@/lib/slips/banner-layout";
 import { classicSheet } from "@/lib/slips/classic-layout";
 import { a4, type Orientation } from "@/lib/slips/sheet";
-import { fitLine, shape } from "@/lib/pdf/text";
+import { BOLD_STROKE_EM, fitLine, runOperators, shape } from "@/lib/pdf/text";
 import { partsFor, type SlipsPerPage } from "@/lib/slips/order";
 import type { RgbaImage } from "@/lib/ocr/image";
 import { renderPdfPage } from "../helpers/pdf";
@@ -275,5 +275,29 @@ describe("Bangla text", () => {
     expect(r.size).toBeLessThan(20);
     const short = fitLine("ওয়ার্ড: ০৯", style, 300);
     expect(short.size).toBe(20);
+  });
+
+  test("slips print in Kalpurush: conjuncts shape, nothing is missing", () => {
+    const run = shape("কর্মী শক্তি স্বাক্ষর ক্ষ্ম", "kalpurush", 400);
+    expect(run.glyphs.length).toBeLessThan([..."কর্মী শক্তি স্বাক্ষর ক্ষ্ম"].length);
+    expect(shape("ক্ষ", "kalpurush", 400).glyphs.length).toBe(1);
+  });
+
+  test("Kalpurush has one weight, so bold is drawn: a stroke that grows with the weight", () => {
+    expect(shape("ভোট", "kalpurush", 400).stroke).toBe(0);
+    const w700 = shape("ভোট", "kalpurush", 700);
+    const w900 = shape("ভোট", "kalpurush", 900);
+    expect(w700.stroke).toBeGreaterThan(0);
+    expect(w900.stroke).toBeCloseTo(w900.upem * BOLD_STROKE_EM);
+    // the stroke spills past both ends, so the measured width grows by it
+    expect(w900.advance - shape("ভোট", "kalpurush", 400).advance).toBeCloseTo(w900.stroke);
+    const ops = runOperators(w900, 0, 0, 20).map(String);
+    expect(ops).toContain("B"); // fill and stroke
+    expect(ops).not.toContain("f");
+    expect(ops[0]).toBe("q");
+    expect(ops.at(-1)).toBe("Q");
+    // a variable font (Noto) keeps its own bold: no stroke, plain fill
+    expect(shape("ভোট", "sans", 900).stroke).toBe(0);
+    expect(runOperators(shape("ভোট", "sans", 900), 0, 0, 20).map(String)).not.toContain("B");
   });
 });
