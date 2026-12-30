@@ -10,9 +10,15 @@ import { z } from "zod";
 export const STYLE_FIELDS = ["line1", "line2", "center", "area", "ward", "footer"] as const;
 export type StyleField = (typeof STYLE_FIELDS)[number];
 
-/** Kalpurush has one weight; heavier ones are drawn (lib/pdf/text BOLD_STROKE_EM). */
+/** Kalpurush has one weight; heavier ones are drawn: each glyph is also stroked. */
 export const WEIGHTS = [400, 500, 700, 900] as const;
 export type Weight = (typeof WEIGHTS)[number];
+
+/** Drawn-bold stroke width, as a fraction of the em, at weight 900 (scaled linearly from 400). */
+export const BOLD_STROKE_EM = 0.045;
+
+/** Stroke width of drawn bold at `size`, in the same units (0 at weight 400). PDF and previews alike. */
+export const boldStroke = (size: number, weight: number) => (size * BOLD_STROKE_EM * Math.max(0, weight - 400)) / 500;
 
 export type FieldStyle = { size: number; weight: Weight };
 export type TextStyles = Record<StyleField, FieldStyle>;

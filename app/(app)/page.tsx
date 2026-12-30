@@ -21,7 +21,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const params = await searchParams;
   const pdfId = fileId(params.pdf);
   const posterId = fileId(params.poster);
-  const [{ slipLine1, slipLine2, slipFooter, perPage, ocrLang }, { digits, t }, pdf, poster, plan, app] = await Promise.all([
+  const [{ slipLine1, slipLine2, slipFooter, perPage, textStyle, ocrLang }, { digits, t }, pdf, poster, plan, app] = await Promise.all([
     getSettings(userId),
     getUi(userId),
     pdfId ? getGalleryFile(userId, "pdf", pdfId) : null,
@@ -53,7 +53,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       </div>
       <PlanCard e={plan} t={t} digits={digits} contactPhone={app.contactPhone} freeLimit={app.freePdfsPerMonth} />
       <CurrentGeneration digits={digits} />
-      <NewSlip defaults={{ slipLine1, slipLine2, slipFooter, perPage }} digits={digits} ocrLang={ocrLang} preset={{ pdf, poster }} blocked={blocked} />
+      <NewSlip defaults={{ slipLine1, slipLine2, slipFooter, perPage, textStyle }} digits={digits} ocrLang={ocrLang} preset={{ pdf, poster }} blocked={blocked} />
     </>
   );
 }

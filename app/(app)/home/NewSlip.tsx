@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MAX_PDF_BYTES, sniff } from "@/lib/files";
@@ -18,6 +18,9 @@ import { SlipPreview } from "./SlipPreview";
 import { BestPicture, OrientationChoice, SheetLayoutLine, SheetThumb } from "./SheetChoice";
 import type { Orientation } from "@/lib/slips/sheet";
 import { WardInput, wardValue } from "./WardInput";
+import { TextStyleControls } from "./TextStyleControls";
+import { slipFont } from "./slip-font";
+import { SIZE_LIMITS, resolveStyles, styleLayout, withStyles, type FieldStyle, type StyleField } from "@/lib/slips/text-style";
 import { listFromFile, preparePoster, problemText, uploadError, uploadListPdf, uploadPoster, type NewListResult } from "./upload";
 
 type Scan =
@@ -29,6 +32,8 @@ type Scan =
   | { k: "error"; message: string };
 
 const input = "in";
+/** Slip units → screen px for the text inputs: banner sizes are in 0.1 mm, about twice classic's px. */
+const INPUT_SCALE = { classic: 1, banner: 0.5 } as const;
 
 /** A picked option card, or an unpicked one. */
 const choice = (on: boolean) =>
@@ -84,6 +89,10 @@ export function NewSlip({
   const [design, setDesign] = useState<"classic" | "banner">("classic");
   const [orientation, setOrientation] = useState<Orientation>("landscape");
   const perPage = text.perPage;
+  // sizes and weights: per design and slips per page, remembered with the slip text
+  const layout = styleLayout(design, perPage);
+  const styles = resolveStyles(text.textStyle, layout);
+  const setStyle = (k: StyleField, s: FieldStyle) => setText((cur) => ({ ...cur, textStyle: withStyles(cur.textStyle, layout, { ...styles, [k]: s }) }));
   const [poster, setPoster] = useState<Poster | null>(() =>
     preset?.poster ? { k: "gallery", fileId: preset.poster.id, url: preset.poster.url, name: preset.poster.fileName ?? "" } : null,
   );
@@ -298,6 +307,23 @@ export function NewSlip({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, for the files in the URL
   }, []);
 
+  /** One slip line: its label with size and weight controls, then its input in the slip's face. */
+  const field = (k: StyleField, label: string, control: (id: string, style: CSSProperties) => ReactNode) => {
+    const id = `slip-${k}`;
+    const { min, max } = SIZE_LIMITS[layout][k];
+    return (
+      <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <label htmlFor={id} className="lbl">
+            {label}
+          </label>
+          <TextStyleControls label={label} value={styles[k]} min={min} max={max} digits={digits} onChange={(s) => setStyle(k, s)} />
+        </div>
+        {control(id, { ...slipFont(styles[k], INPUT_SCALE[design]), marginTop: 0, lineHeight: 1.5, minHeight: 52, color: "var(--color-ink)" })}
+      </div>
+    );
+  };
+
   return (
     <section ref={formRef} aria-labelledby="new-h" className="card flex flex-wrap gap-7 p-6">
       <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-5">
@@ -417,36 +443,32 @@ export function NewSlip({
           )}
         </div>
 
-        {/* 2. slip text: the lines are shared defaults; centre, area and ward belong to this list */}
-        <div className="flex flex-col gap-3">
-          <div className="font-semibold">{t.newSlip.step2}</div>
-          <label className="lbl">
-            {t.newSlip.line1}
-            <input className={input} type="text" maxLength={SLIP_LIMITS.line1} value={text.slipLine1} onChange={(e) => setText({ ...text, slipLine1: e.target.value })} />
-          </label>
-          <label className="lbl">
-            {t.newSlip.line2}
-            <input className={input} type="text" maxLength={SLIP_LIMITS.line2} value={text.slipLine2} onChange={(e) => setText({ ...text, slipLine2: e.target.value })} />
-          </label>
-          {/* this list's own details: typed, never read from the list, not kept as defaults */}
-          <label className="lbl">
-            {t.newSlip.centerName}
-            <input className={input} type="text" maxLength={SLIP_LIMITS.centerName} value={centerName} onChange={(e) => setCenterName(e.target.value)} />
-          </label>
-          <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
-            <label className="lbl">
-              {t.newSlip.areaName}
-              <input className={input} type="text" maxLength={SLIP_LIMITS.areaName} value={areaName} onChange={(e) => setAreaName(e.target.value)} />
-            </label>
-            <label className="lbl">
-              {t.common.ward}
-              <WardInput className={input} value={wardNo} onChange={setWardNo} digits={digits} />
-            </label>
+        {/* 2. slip text: the lines, sizes and weights are shared defaults; centre, area and ward
+            belong to this list. Each line's size and weight sit on its label row. */}
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-0.5">
+            <div className="font-semibold">{t.newSlip.step2}</div>
+            <p className="sub text-[13px]">{t.newSlip.styleNote}</p>
           </div>
-          <label className="lbl">
-            {t.newSlip.footer}
-            <input className={input} type="text" maxLength={SLIP_LIMITS.footer} value={text.slipFooter} onChange={(e) => setText({ ...text, slipFooter: e.target.value })} />
-          </label>
+          {field("line1", t.newSlip.line1, (id, style) => (
+            <input id={id} className={input} style={style} type="text" maxLength={SLIP_LIMITS.line1} value={text.slipLine1} onChange={(e) => setText({ ...text, slipLine1: e.target.value })} />
+          ))}
+          {field("line2", t.newSlip.line2, (id, style) => (
+            <input id={id} className={input} style={style} type="text" maxLength={SLIP_LIMITS.line2} value={text.slipLine2} onChange={(e) => setText({ ...text, slipLine2: e.target.value })} />
+          ))}
+          {/* this list's own details: typed, never read from the list, not kept as defaults */}
+          {field("center", t.newSlip.centerName, (id, style) => (
+            <input id={id} className={input} style={style} type="text" maxLength={SLIP_LIMITS.centerName} value={centerName} onChange={(e) => setCenterName(e.target.value)} />
+          ))}
+          {field("area", t.newSlip.areaName, (id, style) => (
+            <input id={id} className={input} style={style} type="text" maxLength={SLIP_LIMITS.areaName} value={areaName} onChange={(e) => setAreaName(e.target.value)} />
+          ))}
+          {field("ward", t.common.ward, (id, style) => (
+            <WardInput id={id} className={input} style={style} value={wardNo} onChange={setWardNo} digits={digits} />
+          ))}
+          {field("footer", t.newSlip.footer, (id, style) => (
+            <input id={id} className={input} style={style} type="text" maxLength={SLIP_LIMITS.footer} value={text.slipFooter} onChange={(e) => setText({ ...text, slipFooter: e.target.value })} />
+          ))}
         </div>
 
         {/* 3. poster, 4. per page */}
@@ -579,10 +601,10 @@ export function NewSlip({
         <div className="sub text-[14px] font-semibold">{design === "banner" ? t.common.firstPage : t.common.sample}</div>
         <div className="max-w-full overflow-hidden">
           {design === "banner" ? (
-            <BannerPreview text={previewText} digits={digits} pictureUrl={poster?.url ?? null} boxes={sheet} perPage={text.perPage} orientation={orientation} />
+            <BannerPreview text={previewText} digits={digits} pictureUrl={poster?.url ?? null} boxes={sheet} perPage={text.perPage} orientation={orientation} styles={styles} />
           ) : (
             <div className="flex flex-col gap-2.5">
-              <SlipPreview text={previewText} perPage={text.perPage} digits={digits} />
+              <SlipPreview text={previewText} perPage={text.perPage} digits={digits} styles={styles} />
               <div className="flex items-center gap-3">
                 <SheetThumb design="classic" perPage={text.perPage} orientation={orientation} width={orientation === "portrait" ? 64 : 90} />
                 <SheetLayoutLine design="classic" perPage={text.perPage} orientation={orientation} />

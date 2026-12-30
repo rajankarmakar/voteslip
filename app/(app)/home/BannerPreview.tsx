@@ -6,6 +6,8 @@ import type { Orientation } from "@/lib/slips/sheet";
 import { fmtDigits } from "@/lib/text";
 import { firstSheetAction } from "../actions";
 import type { PreviewText } from "./SlipPreview";
+import { DEFAULT_STYLES, type TextStyles } from "@/lib/slips/text-style";
+import { slipFont } from "./slip-font";
 
 // The banner design (lib/pdf/slip.ts, bannerFrameOperators) as its first printed sheet: A4
 // either way up, laid out by the same lib/slips/banner-layout as the PDF. Once the
@@ -95,7 +97,10 @@ export function BannerPreview({
   perPage,
   orientation,
   maxWidth = 560,
+  styles,
 }: {
+  /** each line's size and weight, as the PDF prints them (default: the layout's defaults) */
+  styles?: TextStyles;
   text: PreviewText;
   digits: "bn" | "en";
   /** the list's picture; null: the header lines stand in the banner as text */
@@ -133,7 +138,8 @@ export function BannerPreview({
 
   const scale = width / SHEET.w;
   const ward = text.wardNo ? fmtDigits(String(text.wardNo).padStart(2, "0"), digits) : "";
-  const info = { fontSize: B.info, lineHeight: `${B.infoLh}px`, fontWeight: 500 } as const;
+  const st = styles ?? DEFAULT_STYLES[perPage === 6 ? "banner6" : "banner4"];
+  const row = st.area.size >= st.ward.size ? st.area : st.ward;
   return (
     <div ref={outer} style={{ width: "100%", maxWidth: cap }}>
       <div
@@ -153,18 +159,18 @@ export function BannerPreview({
                   <img src={pictureUrl} alt="" style={{ ...at(L.picture), objectFit: "contain" }} />
                 ) : (
                   <div style={{ ...at(L.banner), display: "flex", flexDirection: "column", justifyContent: "center", gap: 16, textAlign: "center" }}>
-                    {text.line1 && <div style={{ fontWeight: 800, fontSize: 62, lineHeight: 1.3, ...ellipsis }}>{text.line1}</div>}
-                    {text.line2 && <div style={{ fontWeight: 700, fontSize: 46, lineHeight: 1.35, ...ellipsis }}>{text.line2}</div>}
-                    {text.footer && <div style={{ fontWeight: 500, fontSize: 36, lineHeight: 1.4, ...ellipsis }}>{text.footer}</div>}
+                    {text.line1 && <div style={{ ...slipFont(st.line1), lineHeight: 1.3, ...ellipsis }}>{text.line1}</div>}
+                    {text.line2 && <div style={{ ...slipFont(st.line2), lineHeight: 1.35, ...ellipsis }}>{text.line2}</div>}
+                    {text.footer && <div style={{ ...slipFont(st.footer), lineHeight: 1.4, ...ellipsis }}>{text.footer}</div>}
                   </div>
                 )}
                 {/* the border over the picture's edges, as in the PDF */}
                 <div style={{ position: "absolute", inset: 0, border: `${B.border}px solid #111`, pointerEvents: "none" }} />
                 <div style={{ ...at(L.rule), background: "#111" }} />
-                <div style={{ ...info, position: "absolute", left: B.inset, right: B.inset, top: L.row1, ...ellipsis }}>কেন্দ্রের নাম: {text.centerName}</div>
-                <div style={{ ...info, position: "absolute", left: B.inset, right: B.inset, top: L.row2, display: "flex", justifyContent: "space-between", gap: 16 }}>
-                  <span style={ellipsis}>ভোটার এলাকা: {text.areaName}</span>
-                  <span style={{ whiteSpace: "nowrap", borderLeft: `${B.bar}px solid #111`, paddingLeft: 14 }}>ওয়ার্ড: {ward}</span>
+                <div style={{ ...slipFont(st.center), lineHeight: `${B.infoLh}px`, position: "absolute", left: B.inset, right: B.inset, top: L.row1, ...ellipsis }}>কেন্দ্রের নাম: {text.centerName}</div>
+                <div style={{ lineHeight: `${B.infoLh}px`, position: "absolute", left: B.inset, right: B.inset, top: L.row2, display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, fontSize: row.size }}>
+                  <span style={{ ...slipFont(st.area), ...ellipsis }}>ভোটার এলাকা: {text.areaName}</span>
+                  <span style={{ ...slipFont(st.ward), whiteSpace: "nowrap", borderLeft: `${B.bar}px solid #111`, paddingLeft: 14 }}>ওয়ার্ড: {ward}</span>
                 </div>
                 <div style={{ ...at(L.voter), display: "flex", alignItems: "center", justifyContent: "center" }}>
                   {box ? (

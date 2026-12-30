@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as hb from "harfbuzzjs";
+import { boldStroke, BOLD_STROKE_EM } from "@/lib/slips/text-style";
 import {
   appendBezierCurve,
   appendQuadraticCurve,
@@ -37,8 +38,7 @@ const FILES: Record<FontFamily, string> = {
   serif: "NotoSerifBengali.ttf",
 };
 
-/** Drawn-bold stroke width, as a fraction of the em, at weight 900 (scaled linearly from 400). */
-export const BOLD_STROKE_EM = 0.045;
+export { BOLD_STROKE_EM };
 
 const fontDir = () => process.env.SLIP_FONT_DIR ?? join(process.cwd(), "assets", "fonts");
 
@@ -86,7 +86,7 @@ function instance(family: FontFamily, weight: number): FontInstance {
   const font = new hb.Font(face);
   const variable = "wght" in face.getAxisInfos();
   if (variable) font.setVariations([new hb.Variation("wght", weight)]);
-  const stroke = variable ? 0 : (face.upem * BOLD_STROKE_EM * Math.max(0, weight - 400)) / 500;
+  const stroke = variable ? 0 : boldStroke(face.upem, weight);
   inst = new FontInstance(font, face.upem, stroke);
   instances.set(key, inst);
   return inst;

@@ -1,4 +1,6 @@
 import { fmtDigits } from "@/lib/text";
+import { DEFAULT_STYLES, type TextStyles } from "@/lib/slips/text-style";
+import { slipFont } from "./slip-font";
 
 // The approved SlipCard (artifact R2fjGHWRua6CfDbNkMydNQ) as a small on-screen sample of the
 // typed text. The real PDF is drawn by lib/pdf/slip.ts; here the voter's box is only a
@@ -54,13 +56,18 @@ export function SlipPreview({
   perPage,
   digits,
   width = 448,
+  styles,
 }: {
   text: PreviewText;
   perPage: 4 | 6;
   digits: "bn" | "en";
   width?: number;
+  /** each line's size and weight, as the PDF prints them (default: the layout's defaults) */
+  styles?: TextStyles;
 }) {
   const k = CARD[perPage];
+  const st = styles ?? DEFAULT_STYLES[perPage === 6 ? "classic6" : "classic4"];
+  const row = st.area.size >= st.ward.size ? st.area : st.ward;
   const scale = width / W;
   const ward = text.wardNo ? fmtDigits(String(text.wardNo).padStart(2, "0"), digits) : "";
   return (
@@ -87,24 +94,24 @@ export function SlipPreview({
         }}
       >
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: k.gap }}>
-          <div style={{ textAlign: "center", fontWeight: 800, fontSize: 30, lineHeight: 1.2, minHeight: 36, ...ellipsis }}>{text.line1}</div>
+          <div style={{ textAlign: "center", ...slipFont(st.line1), lineHeight: 1.2, minHeight: st.line1.size * 1.2, ...ellipsis }}>{text.line1}</div>
           <div
             style={{
               textAlign: "center",
-              fontWeight: 700,
-              fontSize: k.f2,
+              ...slipFont(st.line2),
               lineHeight: 1.3,
-              minHeight: k.f2 * 1.3,
+              minHeight: st.line2.size * 1.3,
+              ...ellipsis,
               borderBottom: "3px solid #111",
               paddingBottom: 3,
             }}
           >
             {text.line2}
           </div>
-          <div style={{ fontSize: k.fi, lineHeight: 1.4, ...ellipsis }}>কেন্দ্রের নাম: {text.centerName}</div>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 16, fontSize: k.fi, lineHeight: 1.4, paddingRight: 40 }}>
-            <span style={ellipsis}>ভোটার এলাকা: {text.areaName}</span>
-            <span style={{ whiteSpace: "nowrap" }}>ওয়ার্ড: {ward}</span>
+          <div style={{ ...slipFont(st.center), lineHeight: 1.4, ...ellipsis }}>কেন্দ্রের নাম: {text.centerName}</div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, lineHeight: `${row.size * 1.4}px`, paddingRight: 40 }}>
+            <span style={{ ...slipFont(st.area), ...ellipsis }}>ভোটার এলাকা: {text.areaName}</span>
+            <span style={{ ...slipFont(st.ward), whiteSpace: "nowrap" }}>ওয়ার্ড: {ward}</span>
           </div>
           <div
             style={{
@@ -123,7 +130,7 @@ export function SlipPreview({
           >
             ভোটারের বক্স — তালিকা থেকে হুবহু
           </div>
-          <div style={{ marginTop: k.fgap, textAlign: "center", fontSize: k.ff, lineHeight: 1.3, minHeight: k.ff * 1.3, ...ellipsis }}>
+          <div style={{ marginTop: k.fgap, textAlign: "center", ...slipFont(st.footer), lineHeight: 1.3, minHeight: st.footer.size * 1.3, ...ellipsis }}>
             {text.footer}
           </div>
         </div>
@@ -136,8 +143,7 @@ export function SlipPreview({
               borderRadius: 8,
               padding: "4px 0",
               textAlign: "center",
-              fontWeight: 800,
-              fontSize: k.fbadge,
+              ...slipFont({ size: k.fbadge, weight: 900 }),
               lineHeight: 1.3,
             }}
           >
