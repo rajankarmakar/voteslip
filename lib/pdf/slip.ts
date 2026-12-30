@@ -40,7 +40,7 @@ import { A4_LANDSCAPE, A4_PORTRAIT, a4, legacyOrientation, type Orientation } fr
 import { SLIP_SCALE, SLIP_W, classicCellOrigin } from "@/lib/slips/classic-layout";
 import { fmtDigits } from "@/lib/text";
 import { BANNER, BANNERS, bannerLayout, bannerSlotTopLeft, bannerSpec, type Box } from "@/lib/slips/banner-layout";
-import { resolveStyles, styleLayout, type FieldStyle, type TextStyles } from "@/lib/slips/text-style";
+import { DEFAULT_STYLES, baseOf, resolveStyles, styleLayout, type FieldStyle, type TextStyles } from "@/lib/slips/text-style";
 import type { SLIP_DESIGNS } from "@/lib/validation/slip";
 
 // ---------------------------------------------------------------------------------- inputs
@@ -83,7 +83,11 @@ const stylesOf = (spec: SlipSpec): TextStyles => {
   return resolveStyles(spec.style ? { [layout]: spec.style } : null, layout);
 };
 
-const kp = (s: FieldStyle): TextStyle => ({ family: "kalpurush", weight: s.weight, size: s.size });
+/** Today's sizes for a spec's layout. */
+const defaultsOf = (spec: SlipSpec): TextStyles => DEFAULT_STYLES[baseOf(styleLayout(spec.design, spec.perPage, orientationOf(spec)))];
+
+/** A typed line's style; `def` lets a bigger size shrink to fit as far as the default would. */
+const kp = (s: FieldStyle, def: FieldStyle): TextStyle => ({ family: "kalpurush", weight: s.weight, size: s.size, base: def.size });
 
 /** The sheet's orientation for a spec. */
 export const orientationOf = (spec: SlipSpec): Orientation => spec.orientation ?? legacyOrientation(spec.design, spec.perPage);
@@ -258,6 +262,7 @@ export function frameOperators(spec: SlipSpec): FrameDraw {
   const c = CARD[spec.perPage];
   const t = spec.text;
   const st = stylesOf(spec);
+  const def = defaultsOf(spec);
   const W = SLIP_W;
   const H = c.h;
   const ops: PDFOperator[] = [];
@@ -271,7 +276,7 @@ export function frameOperators(spec: SlipSpec): FrameDraw {
 
   // ---- left column, top to bottom
   let top = innerTop;
-  const l1Style = kp(st.line1);
+  const l1Style = kp(st.line1, def.line1);
   const l1Lh = l1Style.size * 1.2;
   if (t.line1) {
     const l1 = line(t.line1, l1Style, lw);
@@ -279,7 +284,7 @@ export function frameOperators(spec: SlipSpec): FrameDraw {
   }
   top -= l1Lh + c.gap;
 
-  const l2Style = kp(st.line2);
+  const l2Style = kp(st.line2, def.line2);
   const l2Lh = l2Style.size * 1.3;
   if (t.line2) {
     const l2 = line(t.line2, l2Style, lw);
@@ -289,15 +294,15 @@ export function frameOperators(spec: SlipSpec): FrameDraw {
   ops.push(...rectFill({ x: lx, y: top - 3, w: lw, h: 3 }, INK)); // border-bottom 3
   top -= 3 + c.gap;
 
-  const centerStyle = kp(st.center);
+  const centerStyle = kp(st.center, def.center);
   const centerLh = centerStyle.size * 1.4;
   const center = line(LABELS.center + (t.centerName ?? ""), centerStyle, lw);
   ops.push(...text(center, lx, baseline(centerStyle, top, centerLh, center.size)));
   top -= centerLh + c.gap;
 
   // area and ward share one row and one baseline: the larger of the two sets its height
-  const areaStyle = kp(st.area);
-  const wardStyle = kp(st.ward);
+  const areaStyle = kp(st.area, def.area);
+  const wardStyle = kp(st.ward, def.ward);
   const rowStyle = areaStyle.size >= wardStyle.size ? areaStyle : wardStyle;
   const rowLh = rowStyle.size * 1.4;
   const wardText = LABELS.ward + (t.wardNo ? fmtDigits(String(t.wardNo).padStart(2, "0"), t.digits) : "");
@@ -308,7 +313,7 @@ export function frameOperators(spec: SlipSpec): FrameDraw {
   ops.push(...text(area, lx, rowBase), ...text(ward, rowRight - ward.width, rowBase));
   top -= rowLh + c.gap;
 
-  const fStyle = kp(st.footer);
+  const fStyle = kp(st.footer, def.footer);
   const footerLh = fStyle.size * 1.3;
   const footerTop = innerBottom + footerLh;
   if (t.footer) {
@@ -363,6 +368,7 @@ export function bannerFrameOperators(spec: SlipSpec, picture: { w: number; h: nu
   const B = bannerSpec(spec.perPage, o);
   const t = spec.text;
   const st = stylesOf(spec);
+  const def = defaultsOf(spec);
   const L = bannerLayout(picture, spec.perPage, o);
   const up = (r: Box): Rect => ({ x: r.x, y: B.h - r.y - r.h, w: r.w, h: r.h });
   const ops: PDFOperator[] = [];
@@ -373,9 +379,9 @@ export function bannerFrameOperators(spec: SlipSpec, picture: { w: number; h: nu
     ops.push(pushGraphicsState(), concatTransformationMatrix(p.w, 0, 0, p.h, p.x, p.y), drawObject("VsPic"), popGraphicsState());
   } else {
     const banner = up(L.banner);
-    const l1Style = kp(st.line1);
-    const l2Style = kp(st.line2);
-    const fStyle = kp(st.footer);
+    const l1Style = kp(st.line1, def.line1);
+    const l2Style = kp(st.line2, def.line2);
+    const fStyle = kp(st.footer, def.footer);
     const rows = [
       { s: t.line1, st: l1Style, lh: l1Style.size * 1.3 },
       { s: t.line2, st: l2Style, lh: l2Style.size * 1.35 },
@@ -397,12 +403,12 @@ export function bannerFrameOperators(spec: SlipSpec, picture: { w: number; h: nu
   const ix = B.inset;
   const iw = B.w - 2 * B.inset;
   // centre, area and ward sit in fixed rows B.infoLh tall (SIZE_LIMITS keeps them inside)
-  const centerStyle = kp(st.center);
+  const centerStyle = kp(st.center, def.center);
   const center = line(LABELS.center + (t.centerName ?? ""), centerStyle, iw);
   ops.push(...text(center, ix, baseline(centerStyle, B.h - L.row1, B.infoLh, center.size)));
 
-  const areaStyle = kp(st.area);
-  const wardStyle = kp(st.ward);
+  const areaStyle = kp(st.area, def.area);
+  const wardStyle = kp(st.ward, def.ward);
   const rowStyle = areaStyle.size >= wardStyle.size ? areaStyle : wardStyle;
   const wardText = LABELS.ward + (t.wardNo ? fmtDigits(String(t.wardNo).padStart(2, "0"), t.digits) : "");
   const ward = line(wardText, wardStyle, iw / 2);

@@ -301,6 +301,21 @@ describe("Bangla text", () => {
     expect(short.size).toBe(20);
   });
 
+  test("a bigger size never cuts what the default prints: it shrinks to fit first", () => {
+    const headline = "আসন্ন ত্রয়োদশ জাতীয় সংসদ নির্বাচন-২০২৬";
+    const run = shape(headline, "kalpurush", 900);
+    const widthAt = (size: number) => (run.advance * size) / run.upem;
+    // room for the line at 47: the default (62) may shrink to 44.6 and fits it whole,
+    // while 70 alone may only shrink to 50.4
+    const room = widthAt(47);
+    expect(fitLine(headline, { family: "kalpurush", weight: 900, size: 62 }, room).run.glyphs.length).toBe(run.glyphs.length);
+    const noFloor = fitLine(headline, { family: "kalpurush", weight: 900, size: 70 }, room);
+    expect(noFloor.run.glyphs.length).toBeLessThan(run.glyphs.length); // cut with …
+    const big = fitLine(headline, { family: "kalpurush", weight: 900, size: 70, base: 62 }, room);
+    expect(big.run.glyphs.length).toBe(run.glyphs.length); // whole, shrunk to the width
+    expect(big.size).toBeCloseTo(47, 1);
+  });
+
   test("slips print in Kalpurush: conjuncts shape, nothing is missing", () => {
     const run = shape("কর্মী শক্তি স্বাক্ষর ক্ষ্ম", "kalpurush", 400);
     expect(run.glyphs.length).toBeLessThan([..."কর্মী শক্তি স্বাক্ষর ক্ষ্ম"].length);

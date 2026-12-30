@@ -63,13 +63,15 @@ const r = (min: number, max: number): Range => ({ min, max });
 /**
  * Sizes each layout can hold. Classic: bigger lines take room from the voter box, which then
  * prints smaller, so they stop at about 1.4×. Banner: centre, area and ward sit in fixed rows
- * (56 or 50 units tall), so they stop where a line still fits its row.
+ * (56 or 50 units tall), so they stop where a line still fits its row; the headline stops at 70,
+ * past which the sample headline no longer fits even a 4-per-page slip's width. A line too long
+ * for its width shrinks to fit (lib/pdf/text fitLine), so a size is the most a line prints at.
  */
 export const SIZE_LIMITS: Record<StyleBase, Record<StyleField, Range>> = {
   classic6: { line1: r(18, 42), line2: r(12, 28), center: r(12, 26), area: r(12, 26), ward: r(12, 26), footer: r(10, 24) },
   classic4: { line1: r(18, 44), line2: r(14, 34), center: r(14, 32), area: r(14, 32), ward: r(14, 32), footer: r(12, 30) },
-  banner6: { line1: r(36, 80), line2: r(28, 64), center: r(24, 40), area: r(24, 40), ward: r(24, 40), footer: r(24, 50) },
-  banner4: { line1: r(36, 80), line2: r(28, 64), center: r(26, 44), area: r(26, 44), ward: r(26, 44), footer: r(24, 50) },
+  banner6: { line1: r(36, 70), line2: r(28, 64), center: r(24, 40), area: r(24, 40), ward: r(24, 40), footer: r(24, 50) },
+  banner4: { line1: r(36, 70), line2: r(28, 64), center: r(26, 44), area: r(26, 44), ward: r(26, 44), footer: r(24, 50) },
 };
 
 /** A layout's size limits. */

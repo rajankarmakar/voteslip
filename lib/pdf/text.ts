@@ -164,19 +164,30 @@ export function runOperators(run: ShapedRun, x: number, y: number, size: number)
   return ops;
 }
 
-export type TextStyle = { family: FontFamily; weight: number; size: number };
+export type TextStyle = {
+  family: FontFamily;
+  weight: number;
+  size: number;
+  /**
+   * The line's default size, when the user may pick a bigger one: a line too long for its room
+   * then shrinks as far as it would at the default before anything is cut, so a bigger size
+   * never loses text that the default would have printed.
+   */
+  base?: number;
+};
 
 /**
- * Fit one line into `maxWidth`: shrink down to `minScale` of the size, then cut with "…".
- * Returns the run and the size actually used.
+ * Fit one line into `maxWidth`: shrink down to `minScale` of the size (of the smaller of the size
+ * and `style.base`), then cut with "…". Returns the run and the size actually used.
  */
 export function fitLine(text: string, style: TextStyle, maxWidth: number, minScale = 0.72): { run: ShapedRun; size: number } {
   const full = shape(text, style.family, style.weight);
   const width = (s: number, r: ShapedRun) => (r.advance * s) / r.upem;
   if (width(style.size, full) <= maxWidth) return { run: full, size: style.size };
   const shrunk = (maxWidth * full.upem) / full.advance;
-  if (shrunk >= style.size * minScale) return { run: full, size: shrunk };
-  const size = style.size * minScale;
+  const smallest = Math.min(style.size, style.base ?? style.size) * minScale;
+  if (shrunk >= smallest) return { run: full, size: shrunk };
+  const size = smallest;
   // Cut on whole user-perceived characters (grapheme clusters) so a conjunct is never split.
   const parts = [...new Intl.Segmenter("bn", { granularity: "grapheme" }).segment(text)].map((s) => s.segment);
   let lo = 0;

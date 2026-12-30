@@ -8,6 +8,7 @@ import { firstSheetAction } from "../actions";
 import type { PreviewText } from "./SlipPreview";
 import { DEFAULT_STYLES, type TextStyles } from "@/lib/slips/text-style";
 import { slipFont } from "./slip-font";
+import { FitLine } from "./FitLine";
 
 // The banner design (lib/pdf/slip.ts, bannerFrameOperators) as its first printed sheet: A4
 // either way up, laid out by the same lib/slips/banner-layout as the PDF. Once the
@@ -138,7 +139,8 @@ export function BannerPreview({
 
   const scale = width / SHEET.w;
   const ward = text.wardNo ? fmtDigits(String(text.wardNo).padStart(2, "0"), digits) : "";
-  const st = styles ?? DEFAULT_STYLES[perPage === 6 ? "banner6" : "banner4"];
+  const def = DEFAULT_STYLES[perPage === 6 ? "banner6" : "banner4"];
+  const st = styles ?? def;
   const row = st.area.size >= st.ward.size ? st.area : st.ward;
   return (
     <div ref={outer} style={{ width: "100%", maxWidth: cap }}>
@@ -159,9 +161,21 @@ export function BannerPreview({
                   <img src={pictureUrl} alt="" style={{ ...at(L.picture), objectFit: "contain" }} />
                 ) : (
                   <div style={{ ...at(L.banner), display: "flex", flexDirection: "column", justifyContent: "center", gap: 16, textAlign: "center" }}>
-                    {text.line1 && <div style={{ ...slipFont(st.line1), lineHeight: 1.3, ...ellipsis }}>{text.line1}</div>}
-                    {text.line2 && <div style={{ ...slipFont(st.line2), lineHeight: 1.35, ...ellipsis }}>{text.line2}</div>}
-                    {text.footer && <div style={{ ...slipFont(st.footer), lineHeight: 1.4, ...ellipsis }}>{text.footer}</div>}
+                    {text.line1 && (
+                      <FitLine style={st.line1} base={def.line1.size} lineHeight={st.line1.size * 1.3} css={{ padding: "0 10px" }}>
+                        {text.line1}
+                      </FitLine>
+                    )}
+                    {text.line2 && (
+                      <FitLine style={st.line2} base={def.line2.size} lineHeight={st.line2.size * 1.35} css={{ padding: "0 10px" }}>
+                        {text.line2}
+                      </FitLine>
+                    )}
+                    {text.footer && (
+                      <FitLine style={st.footer} base={def.footer.size} lineHeight={st.footer.size * 1.4} css={{ padding: "0 10px" }}>
+                        {text.footer}
+                      </FitLine>
+                    )}
                   </div>
                 )}
                 {/* the border over the picture's edges, as in the PDF */}

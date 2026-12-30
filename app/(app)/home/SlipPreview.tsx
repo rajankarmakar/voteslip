@@ -1,6 +1,7 @@
 import { fmtDigits } from "@/lib/text";
 import { DEFAULT_STYLES, type TextStyles } from "@/lib/slips/text-style";
 import { slipFont } from "./slip-font";
+import { FitLine } from "./FitLine";
 
 // The approved SlipCard (artifact R2fjGHWRua6CfDbNkMydNQ) as a small on-screen sample of the
 // typed text. The real PDF is drawn by lib/pdf/slip.ts; here the voter's box is only a
@@ -66,7 +67,8 @@ export function SlipPreview({
   styles?: TextStyles;
 }) {
   const k = CARD[perPage];
-  const st = styles ?? DEFAULT_STYLES[perPage === 6 ? "classic6" : "classic4"];
+  const def = DEFAULT_STYLES[perPage === 6 ? "classic6" : "classic4"];
+  const st = styles ?? def;
   const row = st.area.size >= st.ward.size ? st.area : st.ward;
   const scale = width / W;
   const ward = text.wardNo ? fmtDigits(String(text.wardNo).padStart(2, "0"), digits) : "";
@@ -94,20 +96,12 @@ export function SlipPreview({
         }}
       >
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: k.gap }}>
-          <div style={{ textAlign: "center", ...slipFont(st.line1), lineHeight: 1.2, minHeight: st.line1.size * 1.2, ...ellipsis }}>{text.line1}</div>
-          <div
-            style={{
-              textAlign: "center",
-              ...slipFont(st.line2),
-              lineHeight: 1.3,
-              minHeight: st.line2.size * 1.3,
-              ...ellipsis,
-              borderBottom: "3px solid #111",
-              paddingBottom: 3,
-            }}
-          >
+          <FitLine style={st.line1} base={def.line1.size} lineHeight={st.line1.size * 1.2} css={{ textAlign: "center" }}>
+            {text.line1}
+          </FitLine>
+          <FitLine style={st.line2} base={def.line2.size} lineHeight={st.line2.size * 1.3} css={{ textAlign: "center", borderBottom: "3px solid #111", paddingBottom: 3 }}>
             {text.line2}
-          </div>
+          </FitLine>
           <div style={{ ...slipFont(st.center), lineHeight: 1.4, ...ellipsis }}>কেন্দ্রের নাম: {text.centerName}</div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, lineHeight: `${row.size * 1.4}px`, paddingRight: 40 }}>
             <span style={{ ...slipFont(st.area), ...ellipsis }}>ভোটার এলাকা: {text.areaName}</span>
@@ -130,9 +124,9 @@ export function SlipPreview({
           >
             ভোটারের বক্স — তালিকা থেকে হুবহু
           </div>
-          <div style={{ marginTop: k.fgap, textAlign: "center", ...slipFont(st.footer), lineHeight: 1.3, minHeight: st.footer.size * 1.3, ...ellipsis }}>
+          <FitLine style={st.footer} base={def.footer.size} lineHeight={st.footer.size * 1.3} css={{ marginTop: k.fgap, textAlign: "center" }}>
             {text.footer}
-          </div>
+          </FitLine>
         </div>
 
         <div style={{ width: k.rw, flexShrink: 0, display: "flex", flexDirection: "column", gap: 8 }}>
