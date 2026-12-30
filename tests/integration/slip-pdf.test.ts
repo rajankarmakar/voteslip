@@ -5,7 +5,7 @@ import jsQR from "jsqr";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { PDFDocument, PDFName, PDFRawStream, PDFStream } from "pdf-lib";
 import { createCanvas } from "@napi-rs/canvas";
-import { A4_LANDSCAPE, A4_PORTRAIT, BANNER, BANNER_SCALE, bannerCellOrigin, cellOrigin, composePart, type SlipSpec } from "@/lib/pdf/slip";
+import { A4_LANDSCAPE, A4_PORTRAIT, BANNER, BANNER_SCALE, bannerCellOrigin, bannerFrameOperators, cellOrigin, composePart, frameOperators, type SlipSpec } from "@/lib/pdf/slip";
 import { bannerSpec } from "@/lib/slips/banner-layout";
 import { classicSheet } from "@/lib/slips/classic-layout";
 import { a4, type Orientation } from "@/lib/slips/sheet";
@@ -259,6 +259,30 @@ describe("slip PDF: banner design", () => {
 
   test("a non-image picture is refused", async () => {
     await expect(composePart(list.pdf, list.voters, banner(), partsFor(40, 6)[0], new Uint8Array([1, 2, 3, 4]))).rejects.toThrow(/JPEG or PNG/);
+  });
+});
+
+describe("text sizes and weights", () => {
+  test("a bigger headline prints bigger and takes room from the voter box", () => {
+    const base = frameOperators(spec(6));
+    const big = frameOperators({ ...spec(6), style: { line1: { size: 40, weight: 900 } } });
+    expect(big.layout.voterArea.h).toBeCloseTo(base.layout.voterArea.h - (40 - 30) * 1.2);
+    // the defaults, given or not, draw the same slip
+    const same = frameOperators({ ...spec(6), style: {} });
+    expect(same.ops.map(String)).toEqual(base.ops.map(String));
+  });
+
+  test("a weight changes how the line is drawn: regular is a plain fill", () => {
+    const plain = frameOperators({ ...spec(6), style: { line1: { size: 30, weight: 400 } } }).ops.map(String);
+    const bold = frameOperators(spec(6)).ops.map(String);
+    expect(bold.filter((o) => o === "B").length).toBeGreaterThan(plain.filter((o) => o === "B").length);
+  });
+
+  test("banner: centre, area and ward follow their own sizes", () => {
+    const sp = { ...spec(6), design: "banner" as const };
+    const base = bannerFrameOperators(sp, null).ops.map(String).join("\n");
+    const small = bannerFrameOperators({ ...sp, style: { center: { size: 26, weight: 500 } } }, null).ops.map(String).join("\n");
+    expect(small).not.toBe(base);
   });
 });
 

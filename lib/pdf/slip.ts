@@ -40,6 +40,7 @@ import { A4_LANDSCAPE, A4_PORTRAIT, a4, legacyOrientation, type Orientation } fr
 import { SLIP_SCALE, SLIP_W, classicCellOrigin } from "@/lib/slips/classic-layout";
 import { fmtDigits } from "@/lib/text";
 import { BANNER, BANNERS, bannerLayout, bannerSlotTopLeft, bannerSpec, type Box } from "@/lib/slips/banner-layout";
+import { resolveStyles, styleLayout, type FieldStyle, type TextStyles } from "@/lib/slips/text-style";
 import type { SLIP_DESIGNS } from "@/lib/validation/slip";
 
 // ---------------------------------------------------------------------------------- inputs
@@ -72,7 +73,17 @@ export type SlipSpec = {
   design?: SlipDesign;
   /** Absent: the design's old fixed orientation (lib/slips/sheet legacyOrientation). */
   orientation?: Orientation;
+  /** Sizes and weights changed from the layout's defaults (lib/slips/text-style); absent = defaults. */
+  style?: Partial<TextStyles>;
 };
+
+/** Each typed line's size and weight for a spec. */
+const stylesOf = (spec: SlipSpec): TextStyles => {
+  const layout = styleLayout(spec.design, spec.perPage);
+  return resolveStyles(spec.style ? { [layout]: spec.style } : null, layout);
+};
+
+const kp = (s: FieldStyle): TextStyle => ({ family: "kalpurush", weight: s.weight, size: s.size });
 
 /** The sheet's orientation for a spec. */
 export const orientationOf = (spec: SlipSpec): Orientation => spec.orientation ?? legacyOrientation(spec.design, spec.perPage);
@@ -246,6 +257,7 @@ type FrameDraw = { ops: PDFOperator[]; layout: FrameLayout };
 export function frameOperators(spec: SlipSpec): FrameDraw {
   const c = CARD[spec.perPage];
   const t = spec.text;
+  const st = stylesOf(spec);
   const W = SLIP_W;
   const H = c.h;
   const ops: PDFOperator[] = [];
@@ -259,38 +271,45 @@ export function frameOperators(spec: SlipSpec): FrameDraw {
 
   // ---- left column, top to bottom
   let top = innerTop;
-  const l1Style: TextStyle = { family: "kalpurush", weight: 900, size: 30 };
+  const l1Style = kp(st.line1);
+  const l1Lh = l1Style.size * 1.2;
   if (t.line1) {
     const l1 = line(t.line1, l1Style, lw);
-    ops.push(...text(l1, lx + (lw - l1.width) / 2, baseline(l1Style, top, 30 * 1.2, l1.size)));
+    ops.push(...text(l1, lx + (lw - l1.width) / 2, baseline(l1Style, top, l1Lh, l1.size)));
   }
-  top -= 30 * 1.2 + c.gap;
+  top -= l1Lh + c.gap;
 
-  const l2Style: TextStyle = { family: "kalpurush", weight: 700, size: c.f2 };
+  const l2Style = kp(st.line2);
+  const l2Lh = l2Style.size * 1.3;
   if (t.line2) {
     const l2 = line(t.line2, l2Style, lw);
-    ops.push(...text(l2, lx + (lw - l2.width) / 2, baseline(l2Style, top, c.f2 * 1.3, l2.size)));
+    ops.push(...text(l2, lx + (lw - l2.width) / 2, baseline(l2Style, top, l2Lh, l2.size)));
   }
-  top -= c.f2 * 1.3 + 3; // padding-bottom 3
+  top -= l2Lh + 3; // padding-bottom 3
   ops.push(...rectFill({ x: lx, y: top - 3, w: lw, h: 3 }, INK)); // border-bottom 3
   top -= 3 + c.gap;
 
-  const info: TextStyle = { family: "kalpurush", weight: 400, size: c.fi };
-  const infoLh = c.fi * 1.4;
-  const center = line(LABELS.center + (t.centerName ?? ""), info, lw);
-  ops.push(...text(center, lx, baseline(info, top, infoLh, center.size)));
-  top -= infoLh + c.gap;
+  const centerStyle = kp(st.center);
+  const centerLh = centerStyle.size * 1.4;
+  const center = line(LABELS.center + (t.centerName ?? ""), centerStyle, lw);
+  ops.push(...text(center, lx, baseline(centerStyle, top, centerLh, center.size)));
+  top -= centerLh + c.gap;
 
+  // area and ward share one row and one baseline: the larger of the two sets its height
+  const areaStyle = kp(st.area);
+  const wardStyle = kp(st.ward);
+  const rowStyle = areaStyle.size >= wardStyle.size ? areaStyle : wardStyle;
+  const rowLh = rowStyle.size * 1.4;
   const wardText = LABELS.ward + (t.wardNo ? fmtDigits(String(t.wardNo).padStart(2, "0"), t.digits) : "");
-  const ward = line(wardText, info, lw);
+  const ward = line(wardText, wardStyle, lw);
   const rowRight = lx + lw - 40; // padding-right 40
-  const area = line(LABELS.area + (t.areaName ?? ""), info, rowRight - lx - ward.width - 16);
-  const rowBase = baseline(info, top, infoLh);
+  const area = line(LABELS.area + (t.areaName ?? ""), areaStyle, rowRight - lx - ward.width - 16);
+  const rowBase = baseline(rowStyle, top, rowLh);
   ops.push(...text(area, lx, rowBase), ...text(ward, rowRight - ward.width, rowBase));
-  top -= infoLh + c.gap;
+  top -= rowLh + c.gap;
 
-  const fStyle: TextStyle = { family: "kalpurush", weight: 400, size: c.ff };
-  const footerLh = c.ff * 1.3;
+  const fStyle = kp(st.footer);
+  const footerLh = fStyle.size * 1.3;
   const footerTop = innerBottom + footerLh;
   if (t.footer) {
     const f = line(t.footer, fStyle, lw);
@@ -343,6 +362,7 @@ export function bannerFrameOperators(spec: SlipSpec, picture: { w: number; h: nu
   const o = orientationOf(spec);
   const B = bannerSpec(spec.perPage, o);
   const t = spec.text;
+  const st = stylesOf(spec);
   const L = bannerLayout(picture, spec.perPage, o);
   const up = (r: Box): Rect => ({ x: r.x, y: B.h - r.y - r.h, w: r.w, h: r.h });
   const ops: PDFOperator[] = [];
@@ -353,13 +373,13 @@ export function bannerFrameOperators(spec: SlipSpec, picture: { w: number; h: nu
     ops.push(pushGraphicsState(), concatTransformationMatrix(p.w, 0, 0, p.h, p.x, p.y), drawObject("VsPic"), popGraphicsState());
   } else {
     const banner = up(L.banner);
-    const l1Style: TextStyle = { family: "kalpurush", weight: 900, size: 62 };
-    const l2Style: TextStyle = { family: "kalpurush", weight: 700, size: 46 };
-    const fStyle: TextStyle = { family: "kalpurush", weight: 500, size: 36 };
+    const l1Style = kp(st.line1);
+    const l2Style = kp(st.line2);
+    const fStyle = kp(st.footer);
     const rows = [
-      { s: t.line1, st: l1Style, lh: 62 * 1.3 },
-      { s: t.line2, st: l2Style, lh: 46 * 1.35 },
-      { s: t.footer, st: fStyle, lh: 36 * 1.4 },
+      { s: t.line1, st: l1Style, lh: l1Style.size * 1.3 },
+      { s: t.line2, st: l2Style, lh: l2Style.size * 1.35 },
+      { s: t.footer, st: fStyle, lh: fStyle.size * 1.4 },
     ].filter((r) => r.s);
     const gap = 16;
     const total = rows.reduce((a, r) => a + r.lh, 0) + gap * Math.max(0, rows.length - 1);
@@ -376,14 +396,18 @@ export function bannerFrameOperators(spec: SlipSpec, picture: { w: number; h: nu
 
   const ix = B.inset;
   const iw = B.w - 2 * B.inset;
-  const info: TextStyle = { family: "kalpurush", weight: 500, size: B.info };
-  const center = line(LABELS.center + (t.centerName ?? ""), info, iw);
-  ops.push(...text(center, ix, baseline(info, B.h - L.row1, B.infoLh, center.size)));
+  // centre, area and ward sit in fixed rows B.infoLh tall (SIZE_LIMITS keeps them inside)
+  const centerStyle = kp(st.center);
+  const center = line(LABELS.center + (t.centerName ?? ""), centerStyle, iw);
+  ops.push(...text(center, ix, baseline(centerStyle, B.h - L.row1, B.infoLh, center.size)));
 
+  const areaStyle = kp(st.area);
+  const wardStyle = kp(st.ward);
+  const rowStyle = areaStyle.size >= wardStyle.size ? areaStyle : wardStyle;
   const wardText = LABELS.ward + (t.wardNo ? fmtDigits(String(t.wardNo).padStart(2, "0"), t.digits) : "");
-  const ward = line(wardText, info, iw / 2);
-  const area = line(LABELS.area + (t.areaName ?? ""), info, iw - ward.width - 50);
-  const rowBase = baseline(info, B.h - L.row2, B.infoLh);
+  const ward = line(wardText, wardStyle, iw / 2);
+  const area = line(LABELS.area + (t.areaName ?? ""), areaStyle, iw - ward.width - 50);
+  const rowBase = baseline(rowStyle, B.h - L.row2, B.infoLh);
   ops.push(...text(area, ix, rowBase), ...text(ward, ix + iw - ward.width, rowBase));
   // the heavy upright before the ward, as on the sample
   ops.push(...rectFill({ x: ix + iw - ward.width - 14 - B.bar, y: B.h - L.row2 - B.infoLh + 4, w: B.bar, h: B.infoLh - 6 }, INK));

@@ -10,6 +10,7 @@ import { withUser, type Tx } from "@/lib/db/tenant";
 import { deleteObjects, presignGet } from "@/lib/r2";
 import { partsFor } from "@/lib/slips/order";
 import { legacyOrientation } from "@/lib/slips/sheet";
+import { resolveStyles, styleChanges, styleLayout } from "@/lib/slips/text-style";
 
 // A list's slip PDFs (migration 0014). Asking makes a job (or reuses the one whose settings
 // still match); workers (lib/slips/worker.ts) make its parts; the user downloads each part.
@@ -40,6 +41,8 @@ export function fingerprint(spec: JobSpec, sourceKey: string, total: number): st
   // only a list printed the other way up from before 0020 hashes its orientation
   const o = spec.orientation ?? legacyOrientation(spec.design, spec.perPage);
   if (o !== legacyOrientation(spec.design, spec.perPage)) base.push({ orientation: o });
+  // only a list with sizes or weights changed from the defaults (0025) hashes them
+  if (spec.style) base.push({ style: spec.style });
   const canon = JSON.stringify(base);
   return createHash("sha256").update(canon).digest("hex");
 }
@@ -62,6 +65,7 @@ async function currentMany(tx: Tx, userId: string, ids: string[], lock = false):
       perPage: voterDocuments.perPage,
       design: voterDocuments.design,
       orientation: voterDocuments.orientation,
+      textStyle: voterDocuments.textStyle,
       pictureKey: picture.r2Key,
       line1: voterDocuments.slipLine1,
       line2: voterDocuments.slipLine2,
@@ -88,6 +92,8 @@ async function currentMany(tx: Tx, userId: string, ids: string[], lock = false):
   for (const doc of docs) {
     const total = totals.get(doc.id) ?? 0;
     if (total === 0) continue;
+    const layout = styleLayout(doc.design, doc.perPage);
+    const style = styleChanges(resolveStyles(doc.textStyle, layout), layout);
     const spec: JobSpec = {
       perPage: doc.perPage,
       text: {
@@ -103,6 +109,7 @@ async function currentMany(tx: Tx, userId: string, ids: string[], lock = false):
       // only the banner design prints the picture, so only it carries (and hashes) it
       ...(doc.design === "banner" ? { design: "banner" as const, pictureKey: doc.pictureKey } : {}),
       orientation: doc.orientation,
+      ...(style ? { style } : {}),
     };
     out.set(doc.id, { spec, fingerprint: fingerprint(spec, doc.r2Key, total), total });
   }

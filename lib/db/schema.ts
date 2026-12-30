@@ -14,6 +14,7 @@ import {
 import { sql } from "drizzle-orm";
 import type { SlipDesign, SlipText } from "@/lib/pdf/slip";
 import type { Orientation } from "@/lib/slips/sheet";
+import type { StyleBook, TextStyles } from "@/lib/slips/text-style";
 import { DEFAULT_SLIP_TEXT } from "@/lib/validation/slip";
 
 export const gender = pgEnum("gender", ["male", "female"]);
@@ -35,6 +36,8 @@ export const userSettings = pgTable("user_settings", {
   slipLine2: text("slip_line2").notNull().default(DEFAULT_SLIP_TEXT.slipLine2),
   slipFooter: text("slip_footer").notNull().default(DEFAULT_SLIP_TEXT.slipFooter),
   perPage: integer("per_page").$type<PerPage>().notNull().default(6),
+  /** Remembered slip text sizes and weights (migration 0025, lib/slips/text-style); a new list copies them. */
+  textStyle: jsonb("text_style").$type<StyleBook>().notNull().default({}),
   // Profile and app language (migration 0017). The login email stays in Clerk.
   fullName: text("full_name"),
   phone: text("phone"),
@@ -71,6 +74,8 @@ export const voterDocuments = pgTable("voter_documents", {
   slipLine2: text("slip_line2").notNull().default(""),
   slipFooter: text("slip_footer").notNull().default(""),
   perPage: integer("per_page").$type<PerPage>().notNull().default(6),
+  /** This list's slip text sizes and weights (migration 0025); {} = the defaults. */
+  textStyle: jsonb("text_style").$type<StyleBook>().notNull().default({}),
   /** Slip design (migration 0018). */
   design: text("design").$type<SlipDesign>().notNull().default("classic"),
   /** The printed sheet's orientation (migration 0020, lib/slips/sheet). */
@@ -139,6 +144,8 @@ export type JobSpec = {
   pictureKey?: string | null;
   /** Absent (jobs from before 0020): the design's old fixed orientation. */
   orientation?: Orientation;
+  /** Sizes and weights that differ from the layout's defaults (0025); absent = defaults. */
+  style?: Partial<TextStyles>;
 };
 export type SlipJobStatus = "queued" | "done" | "failed";
 export type SlipPartStatus = "queued" | "running" | "done" | "failed";

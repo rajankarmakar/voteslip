@@ -346,6 +346,41 @@ describe.skipIf(!ready)("slip jobs, workers, download", () => {
     expect(await settings.getSettings(B)).toMatchObject({ slipLine1: "চার", perPage: 6, digits: now.digits });
   });
 
+  test("text sizes: remembered for the next list, printed, and only a change makes the PDF stale", async () => {
+    const settings = await import("@/lib/data/settings");
+    const { slipTextSchema } = await import("@/lib/validation/slip");
+    // the defaults hash exactly as before 0025: no style in the spec
+    const id = await scannedList(A, 6);
+    await slips.requestSlips(A, id);
+    expect((await jobRow(A, id)).spec.style).toBeUndefined();
+    await drain();
+
+    const textStyle = { classic6: { line1: { size: 36, weight: 700 as const }, center: { size: 22, weight: 400 as const } } };
+    await settings.updateSlipDefaults(A, slipTextSchema.parse({ slipLine1: "এক", slipLine2: "দুই", slipFooter: "তিন", perPage: 6, textStyle }));
+    expect((await settings.getSettings(A)).textStyle).toEqual(textStyle);
+    // text saved without sizes keeps the remembered sizes
+    await settings.updateSlipDefaults(A, slipTextSchema.parse({ slipLine1: "এক", slipLine2: "দুই", slipFooter: "তিন", perPage: 6 }));
+    expect((await settings.getSettings(A)).textStyle).toEqual(textStyle);
+
+    // a new list starts with them and prints them
+    const next = await scannedList(A, 6);
+    expect((await lists.getListDetails(A, next))?.textStyle).toEqual(textStyle);
+    await slips.requestSlips(A, next);
+    const job = await jobRow(A, next);
+    expect(job.spec.style).toEqual(textStyle.classic6);
+    expect(await drain()).toEqual(["done"]);
+
+    // the first list kept its own copy: its PDF is still current
+    expect((await slips.getSlipJob(A, id)).state).toBe("done");
+    // changing the new list's sizes makes its PDF stale; going back to them makes it current again
+    const d = (await lists.getListDetails(A, next))!;
+    const keep = { centerName: d.centerName, areaName: d.areaName, wardNo: d.wardNo, slipLine1: d.slipLine1, slipLine2: d.slipLine2, slipFooter: d.slipFooter, perPage: d.perPage };
+    await lists.updateListDetails(A, next, { ...keep, textStyle: {} });
+    expect((await slips.getSlipJob(A, next)).state).toBe("stale");
+    await lists.updateListDetails(A, next, { ...keep, textStyle });
+    expect((await slips.getSlipJob(A, next)).state).toBe("done");
+  });
+
   async function partKeys(user: string, documentId: string): Promise<string[]> {
     const rows = await tenant.withUser(user, (tx) =>
       tx

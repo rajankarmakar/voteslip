@@ -18,6 +18,7 @@ export async function getSettings(userId: string): Promise<SettingsInput> {
     slipLine2: row.slipLine2,
     slipFooter: row.slipFooter,
     perPage: row.perPage,
+    textStyle: row.textStyle,
   };
 }
 

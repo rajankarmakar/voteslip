@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS: SettingsInput = {
   ocrLang: "ben",
   retentionDays: 90,
   ...DEFAULT_SLIP_TEXT,
+  textStyle: {},
 };
 
 /** Typed confirmation the user must enter before "delete all my data", in the app's language. */

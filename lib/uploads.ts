@@ -162,6 +162,7 @@ export async function createList(userId: string, input: NewList, ip?: string | n
         slipLine2: userSettings.slipLine2,
         slipFooter: userSettings.slipFooter,
         perPage: userSettings.perPage,
+        textStyle: userSettings.textStyle,
       })
       .from(userSettings)
       .where(eq(userSettings.ownerId, userId))
