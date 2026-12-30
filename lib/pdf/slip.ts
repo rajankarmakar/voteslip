@@ -162,7 +162,10 @@ function baseline(style: TextStyle, top: number, lineHeight: number, size = styl
 }
 
 function text(l: Line, x: number, y: number, gray = INK): PDFOperator[] {
-  return [fillGray(gray), ...runOperators(l.run, x, y, l.size)];
+  const glyphs = runOperators(l.run, x, y, l.size);
+  // Drawn bold strokes each glyph: in its own colour, kept inside this text's graphics state.
+  if (l.run.stroke > 0) return [pushGraphicsState(), fillGray(gray), setStrokingGrayscaleColor(gray), ...glyphs, popGraphicsState()];
+  return [fillGray(gray), ...glyphs];
 }
 
 /** QR code as filled squares (vector), `side` px square including no quiet zone. */
@@ -256,14 +259,14 @@ export function frameOperators(spec: SlipSpec): FrameDraw {
 
   // ---- left column, top to bottom
   let top = innerTop;
-  const l1Style: TextStyle = { family: "serif", weight: 900, size: 30 };
+  const l1Style: TextStyle = { family: "kalpurush", weight: 900, size: 30 };
   if (t.line1) {
     const l1 = line(t.line1, l1Style, lw);
     ops.push(...text(l1, lx + (lw - l1.width) / 2, baseline(l1Style, top, 30 * 1.2, l1.size)));
   }
   top -= 30 * 1.2 + c.gap;
 
-  const l2Style: TextStyle = { family: "sans", weight: 700, size: c.f2 };
+  const l2Style: TextStyle = { family: "kalpurush", weight: 700, size: c.f2 };
   if (t.line2) {
     const l2 = line(t.line2, l2Style, lw);
     ops.push(...text(l2, lx + (lw - l2.width) / 2, baseline(l2Style, top, c.f2 * 1.3, l2.size)));
@@ -272,7 +275,7 @@ export function frameOperators(spec: SlipSpec): FrameDraw {
   ops.push(...rectFill({ x: lx, y: top - 3, w: lw, h: 3 }, INK)); // border-bottom 3
   top -= 3 + c.gap;
 
-  const info: TextStyle = { family: "sans", weight: 400, size: c.fi };
+  const info: TextStyle = { family: "kalpurush", weight: 400, size: c.fi };
   const infoLh = c.fi * 1.4;
   const center = line(LABELS.center + (t.centerName ?? ""), info, lw);
   ops.push(...text(center, lx, baseline(info, top, infoLh, center.size)));
@@ -286,7 +289,7 @@ export function frameOperators(spec: SlipSpec): FrameDraw {
   ops.push(...text(area, lx, rowBase), ...text(ward, rowRight - ward.width, rowBase));
   top -= infoLh + c.gap;
 
-  const fStyle: TextStyle = { family: "sans", weight: 400, size: c.ff };
+  const fStyle: TextStyle = { family: "kalpurush", weight: 400, size: c.ff };
   const footerLh = c.ff * 1.3;
   const footerTop = innerBottom + footerLh;
   if (t.footer) {
@@ -299,7 +302,7 @@ export function frameOperators(spec: SlipSpec): FrameDraw {
   const voterArea: Rect = { x: lx, y: footerTop + c.fgap, w: lw, h: top - (footerTop + c.fgap) };
 
   // ---- right column: badge, then the QR + ballot-box panel
-  const badgeStyle: TextStyle = { family: "serif", weight: 900, size: c.fbadge };
+  const badgeStyle: TextStyle = { family: "kalpurush", weight: 900, size: c.fbadge };
   const badgeH = c.fbadge * 1.3 + 8;
   const badgeRect: Rect = { x: rx, y: innerTop - badgeH, w: c.rw, h: badgeH };
   ops.push(fillGray(INK), ...roundedRect(badgeRect, 8), fill());
@@ -350,9 +353,9 @@ export function bannerFrameOperators(spec: SlipSpec, picture: { w: number; h: nu
     ops.push(pushGraphicsState(), concatTransformationMatrix(p.w, 0, 0, p.h, p.x, p.y), drawObject("VsPic"), popGraphicsState());
   } else {
     const banner = up(L.banner);
-    const l1Style: TextStyle = { family: "serif", weight: 900, size: 62 };
-    const l2Style: TextStyle = { family: "sans", weight: 700, size: 46 };
-    const fStyle: TextStyle = { family: "sans", weight: 500, size: 36 };
+    const l1Style: TextStyle = { family: "kalpurush", weight: 900, size: 62 };
+    const l2Style: TextStyle = { family: "kalpurush", weight: 700, size: 46 };
+    const fStyle: TextStyle = { family: "kalpurush", weight: 500, size: 36 };
     const rows = [
       { s: t.line1, st: l1Style, lh: 62 * 1.3 },
       { s: t.line2, st: l2Style, lh: 46 * 1.35 },
@@ -373,7 +376,7 @@ export function bannerFrameOperators(spec: SlipSpec, picture: { w: number; h: nu
 
   const ix = B.inset;
   const iw = B.w - 2 * B.inset;
-  const info: TextStyle = { family: "sans", weight: 500, size: B.info };
+  const info: TextStyle = { family: "kalpurush", weight: 500, size: B.info };
   const center = line(LABELS.center + (t.centerName ?? ""), info, iw);
   ops.push(...text(center, ix, baseline(info, B.h - L.row1, B.infoLh, center.size)));
 
